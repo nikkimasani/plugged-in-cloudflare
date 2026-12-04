@@ -1,6 +1,6 @@
 // Cloudflare Pages copy: one backend. Every /api/* call is proxied to the
 // canonical Vercel deployment, which owns the AI Gateway, Blob storage and crons.
-const ORIGIN = 'https://plugged-in-nikkimasanis-projects.vercel.app';
+const ORIGIN = 'https://plugged-in-six.vercel.app';
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);

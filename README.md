@@ -6,7 +6,7 @@ Nikki's personal news briefing. Every morning it reads the news and the newslett
 
 | Deployment | URL | Repo |
 |---|---|---|
-| Vercel (canonical source) | https://plugged-in-nikkimasanis-projects.vercel.app | [plugged-in](https://github.com/nikkimasani/plugged-in) |
+| Vercel (canonical source) | https://plugged-in-six.vercel.app | [plugged-in](https://github.com/nikkimasani/plugged-in) |
 | Cloudflare Pages | https://plugged-in-cloudflare.pages.dev | [plugged-in-cloudflare](https://github.com/nikkimasani/plugged-in-cloudflare) |
 
 ## Features
