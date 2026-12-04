@@ -1,0 +1,10 @@
+{
+  "name": "plugged-in",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": { "node": "24.x" },
+  "dependencies": {
+    "@vercel/blob": "^2.0.0"
+  }
+}

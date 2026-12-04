@@ -1,0 +1,64 @@
+// Plugged In service worker: app shell offline, and today's audio served from
+// the phone (with byte ranges, which iOS needs for <audio>).
+const SHELL = 'pi-shell-v1';
+const AUDIO = 'pi-audio-v1';
+const SHELL_FILES = ['/', '/app.js', '/app.css', '/manifest.webmanifest', '/icons/logo.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => ![SHELL, AUDIO].includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+async function rangeResponse(cached, rangeHeader) {
+  if (!rangeHeader || cached.type === 'opaque') return cached;
+  const buf = await cached.arrayBuffer();
+  const m = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+  const size = buf.byteLength;
+  let start = m && m[1] ? +m[1] : 0;
+  let end = m && m[2] ? +m[2] : size - 1;
+  if (!m[1] && m[2]) { start = size - +m[2]; end = size - 1; }
+  end = Math.min(end, size - 1);
+  return new Response(buf.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      'content-type': cached.headers.get('content-type') || 'audio/mpeg',
+      'content-range': `bytes ${start}-${end}/${size}`,
+      'content-length': String(end - start + 1),
+      'accept-ranges': 'bytes',
+    },
+  });
+}
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // Audio from Blob storage: phone copy first.
+  if (/\.blob\.vercel-storage\.com$/.test(url.hostname) && /\.(mp3|wav|ogg)$/.test(url.pathname)) {
+    e.respondWith((async () => {
+      const cache = await caches.open(AUDIO);
+      const hit = await cache.match(req.url);
+      if (hit) return rangeResponse(hit, req.headers.get('range'));
+      return fetch(req);
+    })());
+    return;
+  }
+
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+
+  // App shell: network first so updates land, cache when offline.
+  e.respondWith((async () => {
+    try {
+      const res = await fetch(req, { cache: 'no-store' });
+      if (res.ok && (req.mode === 'navigate' || SHELL_FILES.includes(url.pathname))) {
+        const copy = res.clone(); caches.open(SHELL).then((c) => c.put(req.mode === 'navigate' ? '/' : req, copy));
+      }
+      return res;
+    } catch {
+      return (await caches.match(req.mode === 'navigate' ? '/' : req)) || new Response('Offline', { status: 503 });
+    }
+  })());
+});

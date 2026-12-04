@@ -1,0 +1,62 @@
+name: Sync shared Plugged In code
+
+on:
+  repository_dispatch:
+    types: [plugged-in-source-updated]
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Commit SHA from nikkimasani/plugged-in (optional)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-shared-plugged-in-code
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      SYNC_REPO_TOKEN: ${{ secrets.SYNC_REPO_TOKEN }}
+      SOURCE_SHA: ${{ inputs.source_sha || github.event.client_payload.source_sha || 'main' }}
+    steps:
+      - name: Require the cross-repository sync token
+        run: |
+          if [ -z "$SYNC_REPO_TOKEN" ]; then
+            echo "::error::Add SYNC_REPO_TOKEN to this repository before enabling automatic sync."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check out the canonical Vercel source
+        uses: actions/checkout@v4
+        with:
+          repository: nikkimasani/plugged-in
+          ref: ${{ env.SOURCE_SHA }}
+          token: ${{ env.SYNC_REPO_TOKEN }}
+          path: _vercel_source
+          fetch-depth: 1
+
+      - name: Mirror source-owned application paths
+        run: |
+          node scripts/sync-from-vercel.mjs _vercel_source
+          rm -rf _vercel_source
+
+      - name: Commit shared-code update when needed
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No shared-code changes to commit."
+            exit 0
+          fi
+          git config user.name "plugged-in-sync-bot"
+          git config user.email "plugged-in-sync-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "sync: mirror shared code from Vercel source"
+          git push

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#FF4F1F"/>
+  <!-- prongs -->
+  <rect x="196" y="96" width="30" height="104" rx="12" fill="#17130F"/>
+  <rect x="286" y="96" width="30" height="104" rx="12" fill="#17130F"/>
+  <!-- plug body -->
+  <path d="M162 188h188a14 14 0 0 1 14 14v58c0 60-48 108-108 108s-108-48-108-108v-58a14 14 0 0 1 14-14z" fill="#17130F"/>
+  <!-- spark cut into the body -->
+  <path d="M268 214l-46 64h32l-14 52 50-70h-34z" fill="#FFE9DC"/>
+  <!-- cord as a sound wave -->
+  <path d="M256 368v18c0 20-30 20-30 40s30 20 30 40" fill="none" stroke="#17130F" stroke-width="22" stroke-linecap="round"/>
+</svg>

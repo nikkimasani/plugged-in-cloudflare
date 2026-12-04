@@ -1,0 +1,52 @@
+# Plugged In
+
+Nikki's personal news briefing. Every morning it reads the news and the newsletters she subscribes to, rewrites each story in plain, quick language with one level-up vocabulary word, and voices it so she can listen on the drive to work. A live wire keeps her posted through the day.
+
+## Live
+
+| Deployment | URL | Repo |
+|---|---|---|
+| Vercel (canonical source) | https://plugged-in-nikkimasanis-projects.vercel.app | [plugged-in](https://github.com/nikkimasani/plugged-in) |
+| Cloudflare Pages | https://plugged-in-cloudflare.pages.dev | [plugged-in-cloudflare](https://github.com/nikkimasani/plugged-in-cloudflare) |
+
+## Features
+
+- **Morning briefing**, built at 3:00 AM Houston time. Stories that break by 4:45 AM are added at the end. About 14 stories and 30 minutes, covering top news, politics, Houston, tech & AI, money, pop culture and sports.
+- **Listen mode** made for the car: one playlist of short story chapters with lock-screen controls. Steering-wheel *next* skips a story. *Previous* replays the current story, or goes back one if you press it in the first 4 seconds. Today's audio is saved on the phone so the drive doesn't depend on signal.
+- **Read mode**: a 3-line gist per story, then **Go deeper** for the full story, **Lost me** for a plain-words version, and sources.
+- **Skim**: stories as swipeable full-screen cards.
+- **Level-up words**: one per story, highlighted in context, collected in a Words tab with a quiz.
+- **Live wire**: an all-day feed, rebuilt every 15 minutes, with "since you last checked" and listen-to-any-item.
+- Installable PWA.
+
+## How it works
+
+| Path | What it does |
+|---|---|
+| `index.html`, `app.js`, `app.css` | App shell and UI |
+| `sw.js`, `manifest.webmanifest`, `icons/` | PWA, offline shell, offline audio with byte ranges for iOS |
+| `api/[route].js` | Single Vercel function that routes `/api/*` to `lib/handlers/` |
+| `lib/sources.js` | Every feed, by section. Newsletters use their public web feeds |
+| `lib/feeds.js` | RSS/Atom fetch and parse, dedupe, article text extraction |
+| `lib/briefing.js` | Plan → write → voice pipeline, plus the morning top-up |
+| `lib/ai.js` | Vercel AI Gateway: `google/gemini-2.5-flash` for writing, Gemini TTS for the voice, with OpenAI TTS as the fallback |
+| `lib/store.js` | Vercel Blob storage for briefings, live snapshots and audio |
+
+API: `GET /api/briefing`, `POST /api/build` (cron uses GET with `CRON_SECRET`), `GET /api/live`, `POST /api/speak`, `GET /api/sources` (feed health), `GET /api/health`.
+
+## Environment
+
+| Variable | Used for |
+|---|---|
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob (set automatically when the store is connected) |
+| `CRON_SECRET` | Authenticates the 3:00 AM and 4:45 AM cron builds |
+| `AI_GATEWAY_API_KEY` | Optional. On Vercel the function's OIDC token is used instead |
+| `PLUGGED_VOICE`, `PLUGGED_TEXT_MODEL` | Optional overrides |
+
+## Cost
+
+At about 30 minutes of audio a day it costs roughly $0.40–0.60 a day in AI Gateway usage, mostly for the voice. Rebuilds from the app are limited to one every 45 minutes.
+
+## Keeping the two copies in sync
+
+This repo is the canonical source, the same setup as WTM. Each push to `main` dispatches a sync that mirrors the shared app files into `plugged-in-cloudflare`. Cloudflare-only paths (`functions/`, `scripts/`, `wrangler.jsonc`, `.github/`) are never overwritten. The Cloudflare copy serves the same app and proxies `/api/*` to the Vercel deployment, so there is one backend and one set of secrets. The sync needs a `SYNC_REPO_TOKEN` Actions secret in both repos.

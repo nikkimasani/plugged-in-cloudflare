@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plugged In</title>
+<meta name="description" content="Nikki's morning news briefing: read it or hear it on the drive, plus a live wire all day.">
+<meta name="theme-color" content="#12100E" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3EEE4" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Plugged In">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="shell">
+
+  <!-- ============ BRIEFING ============ -->
+  <section class="view is-active" id="view-briefing" aria-labelledby="mast">
+    <header class="masthead">
+      <div class="mast-row">
+        <img class="mast-mark" src="/icons/logo.svg" alt="">
+        <h1 id="mast" class="wordmark">Plugged&nbsp;In</h1>
+        <button class="icon-btn" id="skimBtn" type="button" aria-label="Skim stories as cards" title="Skim">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+        </button>
+      </div>
+      <div class="dateline" id="dateline">—</div>
+    </header>
+
+    <div class="hero" id="hero">
+      <div class="hero-status" id="heroStatus">Loading your briefing…</div>
+      <button class="play-drive" id="playDrive" type="button" disabled>
+        <span class="pd-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></span>
+        <span class="pd-text"><strong id="playDriveLabel">Play today’s drive</strong><small id="playDriveMeta">—</small></span>
+      </button>
+      <div class="hero-sub">
+        <span id="offlineState" class="offline-state"></span>
+      </div>
+      <ol class="rundown" id="rundown" aria-label="Today’s rundown"></ol>
+    </div>
+
+    <div class="stories" id="stories"></div>
+
+    <div class="empty" id="briefingEmpty" hidden>
+      <p class="empty-kicker">No briefing yet today</p>
+      <p>Your briefing builds automatically at 3:00 AM, with late news added at 4:45 AM. You can also build one now. It takes about two minutes.</p>
+      <button class="btn" id="buildNowEmpty" type="button">Build today’s briefing</button>
+    </div>
+  </section>
+
+  <!-- ============ LIVE ============ -->
+  <section class="view" id="view-live" aria-labelledby="liveTitle">
+    <header class="section-head">
+      <h2 id="liveTitle" class="section-title">Live wire</h2>
+      <button class="icon-btn" id="liveRefresh" type="button" aria-label="Refresh live feed" title="Refresh">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      </button>
+    </header>
+    <p class="since" id="liveSince"></p>
+    <div class="chips" id="liveChips" role="toolbar" aria-label="Filter by section"></div>
+    <ul class="live-list" id="liveList"></ul>
+  </section>
+
+  <!-- ============ WORDS ============ -->
+  <section class="view" id="view-words" aria-labelledby="wordsTitle">
+    <header class="section-head">
+      <h2 id="wordsTitle" class="section-title">Level-up words</h2>
+      <button class="btn btn-small" id="quizBtn" type="button">Quiz me</button>
+    </header>
+    <p class="since" id="wordsCount"></p>
+    <div class="quiz" id="quiz" hidden></div>
+    <ul class="word-list" id="wordList"></ul>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section class="view" id="view-settings" aria-labelledby="setTitle">
+    <header class="section-head"><h2 id="setTitle" class="section-title">Settings</h2></header>
+
+    <div class="setting">
+      <h3>Voice</h3>
+      <p class="hint">Used for rebuilt briefings and live-wire listening.</p>
+      <div class="seg" id="voiceSeg"></div>
+    </div>
+
+    <div class="setting">
+      <h3>Listening speed</h3>
+      <div class="seg" id="speedSeg"></div>
+    </div>
+
+    <div class="setting">
+      <h3>Save audio for the drive</h3>
+      <p class="hint">Downloads today’s audio when you open the app, so the drive doesn’t depend on signal.</p>
+      <label class="toggle"><input type="checkbox" id="autoOffline"> <span>Download automatically</span></label>
+      <button class="btn btn-ghost" id="downloadNow" type="button">Download now</button>
+    </div>
+
+    <div class="setting">
+      <h3>Schedule</h3>
+      <p class="hint">The briefing is built at 3:00 AM Houston time, and stories that break by 4:45 AM are added at the end. Times are one hour later during daylight saving time. Newsletters come from their public web feeds: Morning Brew, The Rundown AI, The AI Report, Lenny’s Newsletter, Tech Scoop and the Houston Chronicle.</p>
+      <button class="btn" id="buildNow" type="button">Rebuild today’s briefing</button>
+      <p class="hint" id="buildMsg" role="status"></p>
+    </div>
+
+    <div class="setting">
+      <h3>About</h3>
+      <p class="hint">Plugged In v1.0. Built by Nikki Masani. <a href="/api/sources" target="_blank" rel="noopener">Check sources</a></p>
+    </div>
+  </section>
+
+</div>
+
+<!-- ============ PLAYER ============ -->
+<div class="player" id="player" hidden>
+  <div class="player-progress"><div class="player-bar" id="playerBar"></div></div>
+  <div class="player-row">
+    <div class="player-meta">
+      <span class="player-kicker" id="playerKicker">—</span>
+      <span class="player-title" id="playerTitle">—</span>
+    </div>
+    <div class="player-controls">
+      <button class="pc" id="pcPrev" type="button" aria-label="Replay or previous story"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5.5v13L9 12z"/></svg></button>
+      <button class="pc pc-main" id="pcPlay" type="button" aria-label="Play"><svg viewBox="0 0 24 24" class="i-play"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
+      <button class="pc" id="pcNext" type="button" aria-label="Next story"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5.5v13L15 12z"/></svg></button>
+      <button class="pc pc-speed" id="pcSpeed" type="button" aria-label="Playback speed">1×</button>
+    </div>
+  </div>
+</div>
+<audio id="audio" preload="auto"></audio>
+
+<!-- ============ TABS ============ -->
+<nav class="tabs" aria-label="Sections">
+  <button class="tab is-active" data-view="briefing" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h12v14H6a2 2 0 0 1-2-2z"/><path d="M16 9h4v8a2 2 0 0 1-2 2h-2M7 9h6M7 13h6"/></svg><span>Briefing</span></button>
+  <button class="tab" data-view="live" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg><span>Live</span><i class="dot" id="liveDot" hidden></i></button>
+  <button class="tab" data-view="words" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 10 5h1l5 14M7 14h7"/><path d="M17 8h3M18.5 6.5v3"/></svg><span>Words</span></button>
+  <button class="tab" data-view="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Settings</span></button>
+</nav>
+
+<!-- ============ SKIM (stories-style cards) ============ -->
+<div class="skim" id="skim" hidden role="dialog" aria-modal="true" aria-label="Skim stories">
+  <div class="skim-bars" id="skimBars"></div>
+  <button class="skim-close" id="skimClose" type="button" aria-label="Close">×</button>
+  <div class="skim-card" id="skimCard"></div>
+  <button class="skim-hit skim-left" id="skimLeft" type="button" aria-label="Previous card"></button>
+  <button class="skim-hit skim-right" id="skimRight" type="button" aria-label="Next card"></button>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>
