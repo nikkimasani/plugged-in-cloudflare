@@ -1,21 +1,24 @@
-// Plugged In — Nikki's morning briefing + live wire.
+// Plugged In 2.0 — Nikki's morning news show + live feed.
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cssUrl = (u) => (u ? `url('${String(u).replace(/'/g, '%27').replace(/\s/g, '%20').replace(/\\/g, '%5C').replace(/\(/g, '%28').replace(/\)/g, '%29')}')` : 'none');
 const store = {
   get(k, d) { try { const v = localStorage.getItem(`pi.${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(`pi.${k}`, JSON.stringify(v)); } catch {} },
 };
 const CAT_COLOR = { top: 'var(--c-top)', politics: 'var(--c-politics)', houston: 'var(--c-houston)', tech: 'var(--c-tech)', money: 'var(--c-money)', culture: 'var(--c-culture)', sports: 'var(--c-sports)' };
+const CAT_LABEL = { top: 'Top Stories', politics: 'Politics', houston: 'Houston', tech: 'Tech & AI', money: 'Money', culture: 'Pop Culture', sports: 'Sports' };
 const CATS = [['all', 'All'], ['top', 'Top'], ['politics', 'Politics'], ['houston', 'Houston'], ['tech', 'Tech & AI'], ['money', 'Money'], ['culture', 'Culture'], ['sports', 'Sports']];
-const VOICES = [['gemini-aoede', 'Aoede · warm'], ['gemini-puck', 'Puck · upbeat'], ['openai-nova', 'Nova · steady']];
+const VOICES = [['gemini-aoede', 'Warm voices (with credit)'], ['openai-nova', 'Standard voices']];
 const SPEEDS = [1, 1.15, 1.3, 1.5];
-const COUNTS = [[10, '10 · ~20 min'], [14, '14 · ~30 min'], [18, '18 · ~40 min'], [22, '22 · ~50 min']];
+const COUNTS = [[10, '10 stories, about 20 min'], [14, '14 stories, about 30 min'], [18, '18 stories, about 40 min'], [22, '22 stories, about 50 min']];
+const HOST = { maya: 'Maya', theo: 'Theo' };
 
 let briefing = null;
-let queue = [];          // [{id, title, kicker, url, storyId}]
+let queue = [];
 let qIndex = 0;
-let queueKind = null;    // 'briefing' | 'single'
+let queueKind = null;
 let live = null;
 let liveFilter = 'all';
 
@@ -24,12 +27,12 @@ function toast(msg, ms = 2600) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 const mins = (s) => Math.max(1, Math.round((s || 0) / 60));
-const timeOf = (iso) => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
 function ago(iso) {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
   if (!isFinite(m)) return '';
-  if (m < 1) return 'just now'; if (m < 60) return `${m}m ago`;
-  const h = Math.round(m / 60); return h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
+  if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60); return h < 24 ? `${h} hr ago` : `${Math.round(h / 24)} d ago`;
 }
 function highlightWord(text, term) {
   const safe = esc(text);
@@ -37,21 +40,38 @@ function highlightWord(text, term) {
   const re = new RegExp(`\\b(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\w*)`, 'i');
   return safe.replace(re, '<mark class="lw">$1</mark>');
 }
+const bookmarkSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>';
+const playSvg = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor;stroke:none"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
 
-/* ---------------- tabs ---------------- */
+/* ---------------- navigation ---------------- */
 function showView(name) {
   $$('.view').forEach((v) => v.classList.toggle('is-active', v.id === `view-${name}`));
   $$('.tab').forEach((t) => t.classList.toggle('is-active', t.dataset.view === name));
-  store.set('view', name);
+  if (name !== 'settings') store.set('view', name);
   window.scrollTo(0, 0);
   if (name === 'live') loadLive();
   if (name === 'words') renderWords();
+  if (name === 'saved') renderSaved();
 }
 $$('.tab').forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
+$$('[data-open]').forEach((b) => b.addEventListener('click', () => showView(b.dataset.open)));
 
-/* ---------------- briefing ---------------- */
+/* ---------------- saved ---------------- */
+const savedList = () => store.get('saved', []);
+const isSaved = (id) => savedList().some((s) => s.id === id);
+function toggleSave(story) {
+  let list = savedList();
+  if (list.some((s) => s.id === story.id)) { list = list.filter((s) => s.id !== story.id); toast('Removed from Saved'); }
+  else { list.unshift({ ...story, savedAt: Date.now() }); toast('Saved for later'); }
+  store.set('saved', list.slice(0, 200));
+  $$(`[data-save="${story.id}"]`).forEach((b) => b.classList.toggle('on', isSaved(story.id)));
+  if ($('#view-saved').classList.contains('is-active')) renderSaved();
+  return isSaved(story.id);
+}
+
+/* ---------------- today ---------------- */
 async function loadBriefing() {
-  $('#stories').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+  $('#featured').innerHTML = '<div class="feat skeleton"></div>';
   let data = null;
   try {
     const r = await fetch('/api/briefing', { cache: 'no-store' });
@@ -62,114 +82,225 @@ async function loadBriefing() {
     if (cached) data = { briefing: cached, stale: true, offline: true };
   }
   briefing = data?.briefing || null;
-  renderBriefing(data || {});
+  renderToday(data || {});
   if (data?.building) setTimeout(loadBriefing, 30000);
 }
 
 function heardSet() { return new Set(store.get(`heard.${briefing?.date}`, [])); }
 function markHeard(id) {
   if (!briefing) return; const h = heardSet(); h.add(id); store.set(`heard.${briefing.date}`, [...h]);
-  $$(`.rundown button[data-id="${id}"]`).forEach((b) => b.classList.add('is-heard'));
+  updateDriveProgress(); renderBubbles();
 }
+const readSet = () => new Set(store.get(`read.${briefing?.date}`, []));
+function markRead(id) { if (!briefing) return; const r = readSet(); r.add(id); store.set(`read.${briefing.date}`, [...r]); renderBubbles(); }
 
-function renderBriefing(data) {
-  const b = briefing;
+function renderToday(data) {
   const now = new Date();
-  $('#dateline').textContent = `${now.toLocaleDateString('en-US', { weekday: 'short' })} · ${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · Houston`;
+  $('#dateline').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const b = briefing;
   if (!b) {
-    $('#stories').innerHTML = '';
-    $('#briefingEmpty').hidden = false;
-    $('#heroStatus').innerHTML = data.building ? '<i class="live-dot"></i> Building your briefing…' : 'No briefing yet';
-    $('#playDrive').disabled = true; $('#playDriveMeta').textContent = '—';
-    $('#rundown').innerHTML = '';
+    ['#featured', '#featuredDots', '#bubbles', '#stories', '#lightningWrap'].forEach((s) => { $(s).innerHTML = ''; });
+    $('#briefingEmpty').hidden = false; $('#drive').hidden = true; $('#moreHead').hidden = true;
+    if (data.building) $('#briefingEmpty p').textContent = 'Building today’s show now. This page will update when it’s ready.';
     return;
   }
-  $('#briefingEmpty').hidden = true;
+  $('#briefingEmpty').hidden = true; $('#drive').hidden = false;
   const stories = b.stories || [];
-  const builtLabel = data.stale ? `From ${new Date(b.builtAt).toLocaleDateString('en-US', { weekday: 'long' })}` : `Ready ${timeOf(b.builtAt)}`;
-  const late = stories.filter((s) => s.late).length;
-  $('#heroStatus').innerHTML = `${data.building ? '<i class="live-dot"></i> Updating · ' : ''}${esc(builtLabel)}${late ? ` · +${late} since` : ''}${data.offline ? ' · offline copy' : ''}`;
-  $('#playDrive').disabled = false;
-  $('#playDriveMeta').textContent = `${mins(b.totalSeconds)} min · ${stories.length} stories`;
+  renderBubbles();
+
+  // Featured carousel: the first three stories.
+  const feats = stories.slice(0, 3);
+  $('#featured').innerHTML = feats.map((s) => `
+    <article class="feat" data-story="${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}" tabindex="0" aria-label="${esc(s.headline)}">
+      <div class="feat-img" style="background-image:${cssUrl(s.image)}"></div>
+      <div class="feat-body">
+        <span class="pill">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>
+        <h2>${esc(s.headline)}</h2>
+        <p>${esc(s.gist)}</p>
+        <div class="feat-meta"><span>${esc(s.sources?.[0]?.name || '')}, ${mins(s.audio?.seconds)} min</span>
+          ${b.full?.url || s.audio?.url ? `<button class="feat-listen" type="button" data-listen="${s.id}">${playSvg}Listen</button>` : ''}</div>
+      </div>
+    </article>`).join('');
+  $('#featuredDots').innerHTML = feats.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('');
+  const fe = $('#featured');
+  fe.onscroll = () => {
+    const i = Math.round(fe.scrollLeft / (fe.firstElementChild?.offsetWidth + 12 || 1));
+    $$('#featuredDots i').forEach((d, j) => d.classList.toggle('on', i === j));
+  };
+
+  // Drive card.
+  const total = b.full?.seconds || b.totalSeconds;
   const resume = store.get('progress', null);
-  $('#playDriveLabel').textContent = resume && resume.date === b.date && resume.index > 0 ? 'Pick up where you left off' : 'Play today’s drive';
+  $('#playDrive').disabled = false;
+  $('#playDriveLabel').textContent = resume && resume.date === b.date && resume.index > 0 ? 'Pick up where you left off' : 'Your drive';
+  $('#playDriveMeta').textContent = `${mins(total)} min with Maya and Theo, ${stories.length} stories${data.stale ? `, from ${new Date(b.builtAt).toLocaleDateString('en-US', { weekday: 'long' })}` : ''}${data.offline ? ', offline copy' : ''}`;
+  updateDriveProgress();
 
-  const heard = heardSet();
-  $('#rundown').innerHTML = stories.map((s, i) =>
-    `<li><button type="button" data-id="${s.id}" class="${heard.has(s.id) ? 'is-heard' : ''}"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="t">${esc(s.teaser || s.headline)}</span></button></li>`).join('');
-  $$('#rundown button').forEach((btn) => btn.addEventListener('click', () => {
-    const idx = queue.findIndex((q) => q.storyId === btn.dataset.id);
-    startBriefing(idx >= 0 ? idx : 0, 0);
-  }));
-
-  $('#stories').innerHTML = stories.map((s, i) => storyHTML(s, i)).join('') + lightningHTML(b.lightning);
+  // More for you.
+  const rest = stories.slice(3);
+  $('#moreHead').hidden = !rest.length;
+  $('#stories').innerHTML = rest.map((s) => rowHTML(s)).join('');
+  $('#lightningWrap').innerHTML = lightningHTML(b.lightning);
   $('[data-lightning-play]')?.addEventListener('click', () => { const idx = buildQueue().findIndex((q) => q.id === 'lightning'); if (idx >= 0) startBriefing(idx, 0); });
-  bindStoryActions();
+
+  bindStoryHandles(document.getElementById('view-today'));
   collectWords(stories, b.date);
   maybeAutoOffline();
+}
+
+function renderBubbles() {
+  if (!briefing) return;
+  const read = readSet(); const heard = heardSet();
+  const cats = [];
+  for (const s of briefing.stories) if (!cats.includes(s.cat)) cats.push(s.cat);
+  $('#bubbles').innerHTML = cats.map((c) => {
+    const list = briefing.stories.filter((s) => s.cat === c);
+    const img = list.find((s) => s.image)?.image;
+    const unread = list.some((s) => !read.has(s.id) && !heard.has(s.id));
+    return `<button class="bubble ${unread ? 'unread' : ''}" type="button" role="listitem" data-bubble="${c}" style="--cat:${CAT_COLOR[c] || 'var(--accent)'}">
+      <span class="bubble-ring"><span class="bubble-img" style="display:block;background-image:${cssUrl(img)}"></span></span><span>${esc(CAT_LABEL[c] || c)}</span></button>`;
+  }).join('');
+  $$('[data-bubble]').forEach((el) => el.addEventListener('click', () => openSkim(briefing.stories.filter((s) => s.cat === el.dataset.bubble))));
+}
+
+function rowHTML(s, { removable = false } = {}) {
+  return `<article class="row ${s.image ? '' : 'noimg'}" data-story="${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}" tabindex="0">
+    <div>
+      <span class="row-cat">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>
+      <h3>${esc(s.headline)}</h3>
+      <p>${esc(s.gist)}</p>
+      <div class="row-meta"><span>${esc(s.sources?.[0]?.name || '')}</span><span>${mins(s.audio?.seconds)} min</span>${s.host ? `<span>${HOST[s.host] || ''}</span>` : ''}${s.late ? '<span class="new">Just in</span>' : ''}
+        <span class="row-actions">
+          ${s.audio?.url || briefing?.full?.url ? `<button class="mini" type="button" data-listen="${s.id}" aria-label="Listen">${playSvg}</button>` : ''}
+          <button class="mini ${isSaved(s.id) ? 'on' : ''}" type="button" data-save="${s.id}" aria-label="${removable ? 'Remove from Saved' : 'Save for later'}">${bookmarkSvg}</button>
+        </span></div>
+    </div>
+    ${s.image ? `<div class="row-thumb" style="background-image:${cssUrl(s.image)}"></div>` : ''}
+  </article>`;
 }
 
 function lightningHTML(l) {
   if (!l?.items?.length) return '';
   return `<section class="lightning" aria-label="Lightning round">
-    <div class="kicker"><span class="cat" style="--cat:var(--signal)">Lightning round</span><span>with Theo</span></div>
-    <ul>${l.items.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.line)}</a><span>${esc(x.outlet)}</span></li>`).join('')}</ul>
-    ${l.audio?.url ? '<button class="act" type="button" data-lightning-play><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>Listen</button>' : ''}
+    <div class="lightning-head"><div><h2 class="h2">Lightning round</h2><p>Quick hits with Theo</p></div>
+    ${l.audio?.url ? `<button class="mini" type="button" data-lightning-play aria-label="Listen to the lightning round">${playSvg}</button>` : ''}</div>
+    <ol>${l.items.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.line)}</a><span>${esc(x.outlet)}</span></li>`).join('')}</ol>
   </section>`;
 }
 
-function storyHTML(s, i) {
-  const src = (s.sources || []).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener" class="${x.newsletter ? 'nl' : ''}">${esc(x.name)}</a>`).join(' · ');
-  const w = s.word;
-  return `<article class="story" id="s-${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--signal)'}">
-    <div class="kicker"><span>${String(i + 1).padStart(2, '0')}</span><span class="cat">${esc(s.catLabel || s.cat)}</span><span>${mins(s.audio?.seconds)} min</span>${s.host ? `<span>${s.host === 'theo' ? 'Theo' : 'Maya'}</span>` : ''}${s.late ? '<span class="late">Just in</span>' : ''}</div>
-    <h2 class="headline">${esc(s.headline)}</h2>
-    <p class="gist">${highlightWord(s.gist, w?.term)}</p>
-    ${w ? `<button class="word-chip" type="button" data-word><span>Level-up</span><b>${esc(w.term)}</b></button>` : ''}
-    <div class="actions">
-      ${s.audio?.url ? `<button class="act" data-play="${s.id}" type="button"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>Listen</button>` : ''}
-      <button class="act" data-deeper type="button" aria-expanded="false">Go deeper</button>
-      <button class="act" data-lost type="button" aria-expanded="false">Lost me</button>
-    </div>
-    <div class="simpler" hidden><b>In plain words</b>${esc(s.simpler || s.gist)}</div>
-    <div class="deeper" hidden>
-      ${String(s.full || '').split(/\n+/).filter(Boolean).map((p) => `<p>${highlightWord(p, w?.term)}</p>`).join('')}
-      ${s.whyItMatters ? `<div class="why"><b>Why it matters</b>${esc(s.whyItMatters)}</div>` : ''}
-      <div class="sources">Sources: ${src}</div>
-    </div>
-  </article>`;
+const findStory = (id) => briefing?.stories.find((s) => s.id === id) || savedList().find((s) => s.id === id);
+
+function bindStoryHandles(root) {
+  $$('[data-story]', root).forEach((el) => {
+    const open = (e) => { if (e.target.closest('button')) return; openReader(findStory(el.dataset.story)); };
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(e); });
+  });
+  $$('[data-listen]', root).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); listenTo(b.dataset.listen); }));
+  $$('[data-save]', root).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const s = findStory(b.dataset.save); if (s) toggleSave(s); }));
 }
 
-function bindStoryActions() {
-  $$('.story').forEach((el) => {
-    const id = el.id.slice(2);
-    const s = briefing.stories.find((x) => x.id === id);
-    $('[data-deeper]', el)?.addEventListener('click', (e) => {
-      const box = $('.deeper', el); box.hidden = !box.hidden;
-      e.currentTarget.classList.toggle('is-on', !box.hidden); e.currentTarget.setAttribute('aria-expanded', String(!box.hidden));
-    });
-    $('[data-lost]', el)?.addEventListener('click', (e) => {
-      const box = $('.simpler', el); box.hidden = !box.hidden;
-      e.currentTarget.classList.toggle('is-on', !box.hidden); e.currentTarget.setAttribute('aria-expanded', String(!box.hidden));
-    });
-    $('[data-word]', el)?.addEventListener('click', (e) => {
-      const chip = e.currentTarget;
-      const def = $('.word-def', chip);
-      if (def) { def.remove(); return; }
-      chip.insertAdjacentHTML('beforeend', `<span class="word-def">${esc(s.word.definition)}</span>`);
-    });
-    $('[data-play]', el)?.addEventListener('click', () => {
-      const idx = queue.findIndex((q) => q.storyId === id);
-      if (queueKind === 'briefing' && qIndex === idx && !audio.paused) { audio.pause(); return; }
-      startBriefing(idx, 0);
-    });
-  });
+function listenTo(id) {
+  const q = buildQueue();
+  const idx = q.findIndex((x) => x.storyId === id);
+  if (idx >= 0) { startBriefing(idx, 0); return; }
+  const s = findStory(id);
+  if (s?.audio?.url) { queueKind = 'single'; fullMode = false; queue = [{ id, title: s.headline, kicker: 'Saved story', url: s.audio.url }]; playAt(0); }
+  else toast('No audio for this story');
 }
+
+/* ---------------- reader ---------------- */
+let readerStory = null;
+const READ_SIZES = [[17, 'S'], [19, 'M'], [21, 'L'], [23, 'XL']];
+const THEMES = [['auto', 'Auto'], ['light', 'Light'], ['sepia', 'Sepia'], ['dark', 'Dark']];
+const FONTS = [['serif', 'Serif'], ['sans', 'Sans']];
+
+function applyReaderPrefs() {
+  const r = $('#reader');
+  const size = store.get('readSize', 19), theme = store.get('readTheme', 'auto'), font = store.get('readFont', 'serif');
+  r.style.setProperty('--r-size', `${size}px`);
+  r.className = `reader t-${theme} f-${font}`;
+  $('#sizeSeg').innerHTML = READ_SIZES.map(([v, l]) => `<button type="button" class="${size === v ? 'is-on' : ''}" data-v="${v}">${l}</button>`).join('');
+  $('#themeSeg').innerHTML = THEMES.map(([v, l]) => `<button type="button" class="${theme === v ? 'is-on' : ''}" data-v="${v}">${l}</button>`).join('');
+  $('#fontSeg').innerHTML = FONTS.map(([v, l]) => `<button type="button" class="${font === v ? 'is-on' : ''}" data-v="${v}">${l}</button>`).join('');
+  $$('#sizeSeg button').forEach((b) => b.onclick = () => { store.set('readSize', +b.dataset.v); applyReaderPrefs(); });
+  $$('#themeSeg button').forEach((b) => b.onclick = () => { store.set('readTheme', b.dataset.v); applyReaderPrefs(); });
+  $$('#fontSeg button').forEach((b) => b.onclick = () => { store.set('readFont', b.dataset.v); applyReaderPrefs(); });
+}
+
+function openReader(s) {
+  if (!s) return;
+  readerStory = s;
+  markRead(s.id);
+  const w = s.word;
+  const src = (s.sources || []).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(', ');
+  $('#readerBody').innerHTML = `
+    ${s.image ? `<div class="r-hero" style="--cat:${CAT_COLOR[s.cat]};background-image:${cssUrl(s.image)}" role="img" aria-label=""></div>` : ''}
+    <div class="r-cat" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}"><span class="pill">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span></div>
+    <h1 class="r-title" id="readerTitle">${esc(s.headline)}</h1>
+    <div class="r-meta"><span>${esc(s.sources?.[0]?.name || '')}</span><span>${mins(((s.full || '').split(/\s+/).length / 230) * 60)} min read</span>${s.host ? `<span>Read on air by ${HOST[s.host]}</span>` : ''}</div>
+    <p class="r-lead">${highlightWord(s.gist, w?.term)}</p>
+    <button class="btn btn-ghost r-lost" type="button" id="lostBtn" aria-expanded="false">Lost me? Say it simpler</button>
+    <div class="r-simple" id="rSimple" hidden>${esc(s.simpler || s.gist)}</div>
+    <div class="r-text">${String(s.full || '').split(/\n+/).filter(Boolean).map((p) => `<p>${highlightWord(p, w?.term)}</p>`).join('')}</div>
+    ${s.whyItMatters ? `<div class="r-why"><b>Why it matters</b>${esc(s.whyItMatters)}</div>` : ''}
+    ${w ? `<div class="r-word"><b>Level-up word</b><div class="t">${esc(w.term)}</div><p>${esc(w.definition)}</p></div>` : ''}
+    <p class="r-sources">Sources: ${src}</p>`;
+  $('#lostBtn').addEventListener('click', (e) => { const box = $('#rSimple'); box.hidden = !box.hidden; e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); });
+  $('#readerSave').classList.toggle('on', isSaved(s.id));
+  $('#aaPanel').hidden = true; $('#readerAa').setAttribute('aria-expanded', 'false');
+  applyReaderPrefs();
+  $('#reader').hidden = false; $('#reader').scrollTop = 0; document.body.classList.add('lock');
+  history.pushState({ reader: s.id }, '', `#story-${s.id}`);
+}
+function closeReader(fromPop = false) {
+  if ($('#reader').hidden) return;
+  $('#reader').hidden = true; document.body.classList.remove('lock');
+  if (!fromPop && location.hash.startsWith('#story-')) history.back();
+}
+$('#readerClose').addEventListener('click', () => closeReader());
+window.addEventListener('popstate', () => closeReader(true));
+$('#readerAa').addEventListener('click', (e) => { const p = $('#aaPanel'); p.hidden = !p.hidden; e.currentTarget.setAttribute('aria-expanded', String(!p.hidden)); });
+$('#readerSave').addEventListener('click', (e) => { if (readerStory) e.currentTarget.classList.toggle('on', toggleSave(readerStory)); });
+$('#readerListen').addEventListener('click', () => { if (readerStory) listenTo(readerStory.id); });
+
+/* ---------------- skim (stories-style) ---------------- */
+let skimList = []; let skimI = 0;
+function openSkim(list, i = 0) {
+  if (!list?.length) return;
+  skimList = list; skimI = i; $('#skim').hidden = false; document.body.classList.add('lock'); renderSkim();
+}
+function closeSkim() { $('#skim').hidden = true; document.body.classList.remove('lock'); renderBubbles(); }
+function renderSkim() {
+  const s = skimList[skimI]; markRead(s.id);
+  $('#skimBars').innerHTML = skimList.map((_, i) => `<i class="${i < skimI ? 'done' : i === skimI ? 'on' : ''}"></i>`).join('');
+  $('#skimBg').style.setProperty('--cat', CAT_COLOR[s.cat] || '#222');
+  $('#skimBg').style.backgroundImage = cssUrl(s.image);
+  $('#skimCard').style.setProperty('--cat', CAT_COLOR[s.cat] || 'var(--accent)');
+  $('#skimCard').innerHTML = `<span class="pill">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>
+    <h2>${esc(s.headline)}</h2><p>${highlightWord(s.gist, s.word?.term)}</p>
+    <div class="skim-actions"><button class="primary" type="button" data-skim-more>Read the story</button>${s.audio?.url || briefing?.full?.url ? '<button type="button" data-skim-play>Listen</button>' : ''}</div>`;
+  $('[data-skim-play]')?.addEventListener('click', () => listenTo(s.id));
+  $('[data-skim-more]')?.addEventListener('click', () => { closeSkim(); openReader(s); });
+}
+$('#skimAll').addEventListener('click', () => openSkim(briefing?.stories || []));
+$('#skimClose').addEventListener('click', closeSkim);
+$('#skimRight').addEventListener('click', () => { if (skimI < skimList.length - 1) { skimI++; renderSkim(); } else closeSkim(); });
+$('#skimLeft').addEventListener('click', () => { if (skimI > 0) { skimI--; renderSkim(); } });
+let touchX = null;
+$('#skim').addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+$('#skim').addEventListener('touchend', (e) => {
+  if (touchX == null) return; const dx = e.changedTouches[0].clientX - touchX; touchX = null;
+  if (Math.abs(dx) > 50) (dx < 0 ? $('#skimRight') : $('#skimLeft')).click();
+});
+document.addEventListener('keydown', (e) => {
+  if (!$('#skim').hidden) { if (e.key === 'Escape') closeSkim(); if (e.key === 'ArrowRight') $('#skimRight').click(); if (e.key === 'ArrowLeft') $('#skimLeft').click(); }
+  else if (!$('#reader').hidden && e.key === 'Escape') closeReader();
+});
 
 /* ---------------- audio player ---------------- */
-// Briefings play as ONE continuous file with chapter markers (so iPhones keep
-// going with the screen locked or in the car). Older briefings without the
-// joined file fall back to one clip per story.
+// The show plays as ONE continuous file with chapter markers, so iPhones keep
+// going with the screen locked or in the car.
 const audio = $('#audio');
 let speed = store.get('speed', 1);
 let fullMode = false;
@@ -178,17 +309,16 @@ let lastChapter = -1;
 function buildQueue() {
   if (!briefing) return [];
   const b = briefing;
-  const label = (id, i) => {
-    if (id === 'intro') return { title: 'Good morning', kicker: 'Cold open · Maya' };
-    if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits · Theo' };
-    if (id === 'outro') return { title: 'Word game & sign-off', kicker: 'Outro · Maya' };
+  const label = (id) => {
+    if (id === 'intro') return { title: 'Good morning', kicker: 'Cold open with Maya' };
+    if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
+    if (id === 'outro') return { title: 'Word game and sign-off', kicker: 'Closing with Maya' };
     const idx = b.stories.findIndex((s) => s.id === id);
     const s = b.stories[idx];
-    const host = s?.host ? ` · ${s.host === 'theo' ? 'Theo' : 'Maya'}` : '';
-    return { title: s?.headline || '', kicker: `${String(idx + 1).padStart(2, '0')} · ${s?.catLabel || ''}${host}`, storyId: id };
+    return { title: s?.headline || '', kicker: `${s?.catLabel || ''}${s?.host ? ` with ${HOST[s.host]}` : ''}`, storyId: id };
   };
   if (b.full?.url && b.full.chapters?.length) {
-    return b.full.chapters.map((c, i) => ({ id: c.id, url: b.full.url, start: c.start, end: c.end, ...label(c.id, i) }));
+    return b.full.chapters.map((c) => ({ id: c.id, url: b.full.url, start: c.start, end: c.end, ...label(c.id) }));
   }
   const segs = [];
   if (b.intro?.audio?.url) segs.push({ id: 'intro', url: b.intro.audio.url, ...label('intro') });
@@ -201,7 +331,7 @@ function startBriefing(index = 0, offset = 0) {
   queueKind = 'briefing';
   queue = buildQueue();
   fullMode = Boolean(queue[0]?.start != null);
-  if (!queue.length) { toast('No audio in this briefing yet'); return; }
+  if (!queue.length) { toast('No audio in this show yet'); return; }
   playAt(Math.max(0, Math.min(index, queue.length - 1)), offset);
 }
 
@@ -213,19 +343,16 @@ function seekTo(t) {
 function showSegment(i) {
   const seg = queue[i]; if (!seg) return;
   $('#player').hidden = false; document.body.classList.add('has-player');
-  $('#playerKicker').textContent = queueKind === 'single' ? seg.kicker : `${seg.kicker} · ${i + 1}/${queue.length}`;
+  $('#playerKicker').textContent = queueKind === 'single' ? seg.kicker : `${seg.kicker}, ${i + 1} of ${queue.length}`;
   $('#playerTitle').textContent = seg.title;
   updateMediaSession(seg);
-  $$('.rundown button').forEach((btn) => btn.classList.toggle('is-playing', btn.dataset.id === seg.storyId));
-  $$('.act[data-play]').forEach((btn) => btn.classList.toggle('playing', btn.dataset.play === seg.storyId));
-  if (queueKind === 'briefing' && seg.storyId) $(`.rundown button[data-id="${seg.storyId}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  $$('[data-listen]').forEach((btn) => btn.classList.toggle('playing', btn.dataset.listen === seg.storyId));
 }
 
 function playAt(i, offset = 0) {
   qIndex = i; lastChapter = i;
   const seg = queue[i]; if (!seg) return;
-  const fileUrl = seg.url;
-  if (!audio.src || audio.src !== fileUrl) { audio.src = fileUrl; }
+  if (!audio.src || audio.src !== seg.url) audio.src = seg.url;
   audio.playbackRate = speed;
   seekTo((fullMode && queueKind === 'briefing' ? seg.start : 0) + offset);
   audio.play().catch(() => {});
@@ -236,7 +363,6 @@ function chapterAt(t) {
   for (let i = queue.length - 1; i >= 0; i--) if (t + 0.05 >= queue[i].start) return i;
   return 0;
 }
-
 function next() {
   if (qIndex < queue.length - 1) {
     if (queueKind === 'briefing' && queue[qIndex].storyId) markHeard(queue[qIndex].storyId);
@@ -246,8 +372,7 @@ function next() {
 // Steering-wheel "back": replays the current story, or goes to the previous one in its first 4 seconds.
 function prev() {
   const into = fullMode && queueKind === 'briefing' ? audio.currentTime - queue[qIndex].start : audio.currentTime;
-  if (into > 4 || qIndex === 0) playAt(qIndex);
-  else playAt(qIndex - 1);
+  if (into > 4 || qIndex === 0) playAt(qIndex); else playAt(qIndex - 1);
 }
 
 audio.addEventListener('ended', () => {
@@ -274,20 +399,27 @@ audio.addEventListener('timeupdate', () => {
   const d = segEnd - segStart;
   $('#playerBar').style.width = d > 0 ? `${Math.min(100, ((t - segStart) / d) * 100)}%` : '0';
   if (queueKind === 'briefing' && briefing && Math.round(t) % 5 === 0) {
-    store.set('progress', { date: briefing.date, index: qIndex, time: t - (fullMode ? queue[qIndex].start : 0) });
+    store.set('progress', { date: briefing.date, index: qIndex, time: t - (fullMode ? queue[qIndex].start : 0), abs: t });
+    updateDriveProgress();
   }
   if ('mediaSession' in navigator && audio.duration && navigator.mediaSession.setPositionState) {
     try { navigator.mediaSession.setPositionState({ duration: audio.duration, playbackRate: audio.playbackRate, position: Math.min(t, audio.duration) }); } catch {}
   }
 });
+function updateDriveProgress() {
+  const p = store.get('progress', null);
+  const total = briefing?.full?.seconds;
+  $('#driveFill').style.width = p && briefing && p.date === briefing.date && total ? `${Math.min(100, ((p.abs || 0) / total) * 100)}%` : '0';
+}
 
 function updateMediaSession(seg) {
   if (!('mediaSession' in navigator)) return;
+  const s = seg.storyId ? findStory(seg.storyId) : null;
   navigator.mediaSession.metadata = new MediaMetadata({
     title: seg.title,
-    artist: queueKind === 'single' ? 'Plugged In · Live wire' : `Plugged In · ${seg.kicker}`,
+    artist: queueKind === 'single' ? 'Plugged In' : `Plugged In, ${seg.kicker}`,
     album: briefing?.when || 'Plugged In',
-    artwork: [{ src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    artwork: [...(s?.image ? [{ src: s.image, sizes: '512x512' }] : []), { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
   });
 }
 if ('mediaSession' in navigator) {
@@ -307,8 +439,8 @@ $('#pcNext').addEventListener('click', next);
 $('#pcPrev').addEventListener('click', prev);
 function applySpeed() { audio.playbackRate = speed; $('#pcSpeed').textContent = `${speed}×`; renderSettings(); }
 $('#pcSpeed').addEventListener('click', () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; store.set('speed', speed); applySpeed(); });
-
 $('#playDrive').addEventListener('click', () => {
+  if (queueKind === 'briefing' && !audio.paused) { audio.pause(); return; }
   const p = store.get('progress', null);
   if (p && briefing && p.date === briefing.date && p.index > 0) startBriefing(p.index, Math.max(0, p.time - 3));
   else startBriefing(0, 0);
@@ -324,66 +456,29 @@ async function cacheAudio(manual = false) {
     let done = 0;
     for (const url of urls) {
       if (!(await cache.match(url))) {
+        el.textContent = 'Saving today’s show to this phone…';
         let res = await fetch(url, { mode: 'cors' }).catch(() => null);
         if (!res || !res.ok) res = await fetch(url, { mode: 'no-cors' }).catch(() => null);
         if (res && (res.ok || res.type === 'opaque')) await cache.put(url, res);
       }
-      done++; el.textContent = `Saving audio for the drive · ${done}/${urls.length}`;
+      done++;
     }
-    el.textContent = '✓ Saved for offline';
-    // Tidy old days.
+    el.textContent = 'Saved on this phone for the drive';
     for (const req of await cache.keys()) if (!urls.includes(req.url) && !req.url.includes('/speak/')) cache.delete(req);
-    if (manual) toast('Today’s audio is saved on this phone');
-  } catch { el.textContent = ''; if (manual) toast('Couldn’t save audio right now'); }
+    if (manual) toast('Today’s show is saved on this phone');
+  } catch { el.textContent = ''; if (manual) toast('Couldn’t save the show right now'); }
 }
 function maybeAutoOffline() {
   if (!store.get('autoOffline', true)) { $('#offlineState').textContent = ''; return; }
   const conn = navigator.connection;
-  if (conn && (conn.saveData || /cellular/.test(conn.type || ''))) { $('#offlineState').textContent = 'On cellular · audio streams'; return; }
+  if (conn && (conn.saveData || /cellular/.test(conn.type || ''))) { $('#offlineState').textContent = 'On cellular, so the show streams'; return; }
   cacheAudio(false);
 }
 
-/* ---------------- skim mode ---------------- */
-let skimI = 0;
-function openSkim(i = 0) {
-  if (!briefing?.stories?.length) return;
-  skimI = i; $('#skim').hidden = false; document.body.style.overflow = 'hidden'; renderSkim();
-}
-function closeSkim() { $('#skim').hidden = true; document.body.style.overflow = ''; }
-function renderSkim() {
-  const st = briefing.stories; const s = st[skimI];
-  $('#skimBars').innerHTML = st.map((_, i) => `<i class="${i < skimI ? 'done' : i === skimI ? 'on' : ''}"></i>`).join('');
-  $('#skimCard').style.setProperty('--cat', CAT_COLOR[s.cat] || 'var(--signal)');
-  $('#skimCard').innerHTML = `<div class="num">${String(skimI + 1).padStart(2, '0')}</div>
-    <div class="kicker"><span class="cat">${esc(s.catLabel)}</span><span>${mins(s.audio?.seconds)} min</span></div>
-    <h2>${esc(s.headline)}</h2><p>${highlightWord(s.gist, s.word?.term)}</p>
-    ${s.word ? `<div class="word-chip"><span>Level-up</span><b>${esc(s.word.term)}</b><span class="word-def" style="text-transform:none;letter-spacing:0;font:400 14px/1.4 var(--sans)">${esc(s.word.definition)}</span></div>` : ''}
-    <div class="skim-actions">${s.audio?.url ? `<button class="act" data-skim-play type="button">Listen</button>` : ''}<button class="act" data-skim-more type="button">Read more</button></div>`;
-  $('[data-skim-play]')?.addEventListener('click', () => { const idx = queue.findIndex((q) => q.storyId === s.id); startBriefing(idx, 0); });
-  $('[data-skim-more]')?.addEventListener('click', () => {
-    closeSkim(); const el = $(`#s-${s.id}`); el.scrollIntoView({ behavior: 'smooth' });
-    const box = $('.deeper', el); if (box.hidden) $('[data-deeper]', el).click();
-  });
-}
-$('#skimBtn').addEventListener('click', () => openSkim(0));
-$('#skimClose').addEventListener('click', closeSkim);
-$('#skimRight').addEventListener('click', () => { if (skimI < briefing.stories.length - 1) { skimI++; renderSkim(); } else closeSkim(); });
-$('#skimLeft').addEventListener('click', () => { if (skimI > 0) { skimI--; renderSkim(); } });
-let touchX = null;
-$('#skim').addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
-$('#skim').addEventListener('touchend', (e) => {
-  if (touchX == null) return; const dx = e.changedTouches[0].clientX - touchX; touchX = null;
-  if (Math.abs(dx) > 50) (dx < 0 ? $('#skimRight') : $('#skimLeft')).click();
-});
-document.addEventListener('keydown', (e) => {
-  if ($('#skim').hidden) return;
-  if (e.key === 'Escape') closeSkim(); if (e.key === 'ArrowRight') $('#skimRight').click(); if (e.key === 'ArrowLeft') $('#skimLeft').click();
-});
-
-/* ---------------- live wire ---------------- */
+/* ---------------- live ---------------- */
 async function loadLive(refresh = false) {
   const list = $('#liveList');
-  if (!live) list.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+  if (!live) list.innerHTML = '<div class="skeleton" style="height:110px;margin-top:8px"></div><div class="skeleton" style="height:110px;margin-top:12px"></div>';
   $('#liveRefresh').classList.add('busy');
   try {
     const r = await fetch(`/api/live${refresh ? '?refresh=1' : ''}`, { cache: 'no-store' });
@@ -392,7 +487,7 @@ async function loadLive(refresh = false) {
     live = d; store.set('liveCache', d);
   } catch {
     live = live || store.get('liveCache', null);
-    if (!live) { list.innerHTML = '<p class="hint">The live wire is unavailable right now.</p>'; }
+    if (!live) list.innerHTML = '<p class="hint">The live feed can’t load right now. Pull to refresh when you have signal.</p>';
   } finally { $('#liveRefresh').classList.remove('busy'); }
   if (live) renderLive();
 }
@@ -400,33 +495,35 @@ function renderLive() {
   const lastSeen = store.get('liveSeen', 0);
   const items = (live.items || []).filter((it) => liveFilter === 'all' || it.cat === liveFilter);
   const fresh = (live.items || []).filter((it) => Date.parse(it.published) > lastSeen).length;
-  $('#liveSince').innerHTML = lastSeen ? `Since you last checked · <b>${fresh} new</b> · updated ${esc(ago(live.builtAt))}` : `Updated ${esc(ago(live.builtAt))}`;
+  $('#liveSince').textContent = lastSeen ? `${fresh} new since you last looked` : `Updated ${ago(live.builtAt)}`;
   $('#liveChips').innerHTML = CATS.map(([id, label]) => `<button class="chip ${liveFilter === id ? 'is-on' : ''}" data-cat="${id}" type="button">${label}</button>`).join('');
   $$('#liveChips .chip').forEach((c) => c.addEventListener('click', () => { liveFilter = c.dataset.cat; renderLive(); }));
-  $('#liveList').innerHTML = items.map((it, i) => `<li class="live-item">
-      <div class="meta">${Date.parse(it.published) > lastSeen && lastSeen ? '<span class="new">● New</span>' : ''}<span>${esc(timeOf(it.published))}</span><span>${esc(it.outlet)}</span></div>
-      <h3>${esc(it.title)}</h3>
-      ${it.gist ? `<p>${esc(it.gist)}</p>` : ''}
-      <div class="side">
-        <button class="round" data-speak="${i}" type="button" aria-label="Listen"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
-        <a class="round" href="${esc(it.link)}" target="_blank" rel="noopener" aria-label="Open source"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>
-      </div></li>`).join('') || '<p class="hint">Nothing new in this section.</p>';
-  $$('[data-speak]').forEach((btn) => btn.addEventListener('click', () => speakItem(items[+btn.dataset.speak], btn)));
-  // Mark as seen once she has looked at it.
+  $('#liveList').innerHTML = items.map((it, i) => `<article class="row ${it.image ? '' : 'noimg'}" style="--cat:${CAT_COLOR[it.cat] || 'var(--accent)'}" data-href="${esc(it.link)}" tabindex="0">
+      <div>
+        <span class="row-cat">${esc(CAT_LABEL[it.cat] || '')}</span>
+        <h3>${esc(it.title)}</h3>
+        ${it.gist ? `<p>${esc(it.gist)}</p>` : ''}
+        <div class="row-meta">${lastSeen && Date.parse(it.published) > lastSeen ? '<span class="new">New</span>' : ''}<span>${esc(it.outlet)}</span><span>${esc(timeOf(it.published))}</span>
+          <span class="row-actions"><button class="mini" data-speak="${i}" type="button" aria-label="Listen">${playSvg}</button></span></div>
+      </div>
+      ${it.image ? `<div class="row-thumb" style="background-image:${cssUrl(it.image)}"></div>` : ''}
+    </article>`).join('') || '<p class="hint">Nothing new in this section yet.</p>';
+  $$('#liveList [data-href]').forEach((el) => el.addEventListener('click', (e) => { if (!e.target.closest('button')) window.open(el.dataset.href, '_blank', 'noopener'); }));
+  $$('[data-speak]').forEach((btn) => btn.addEventListener('click', (e) => { e.stopPropagation(); speakItem(items[+btn.dataset.speak], btn); }));
   clearTimeout(renderLive._seen);
   renderLive._seen = setTimeout(() => { store.set('liveSeen', Date.now()); $('#liveDot').hidden = true; }, 4000);
 }
 async function speakItem(it, btn) {
   btn.classList.add('busy');
   try {
-    const r = await fetch('/api/speak', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: `${it.title}. ${it.gist || ''}`, voice: store.get('voice', 'gemini-aoede') }) });
+    const r = await fetch('/api/speak', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: `${it.title}. ${it.gist || ''}` }) });
     const d = await r.json();
     if (!d.ok) throw new Error(d.error);
-    queueKind = 'single';
-    queue = [{ id: it.id, title: it.title, kicker: `Live · ${it.outlet}`, url: d.url }];
+    queueKind = 'single'; fullMode = false;
+    queue = [{ id: it.id, title: it.title, kicker: `Live from ${it.outlet}`, url: d.url }];
     playAt(0);
-    $$('.round.playing').forEach((b) => b.classList.remove('playing')); btn.classList.add('playing');
-  } catch { toast('Couldn’t read that one aloud'); }
+    $$('.mini.playing').forEach((b) => b.classList.remove('playing')); btn.classList.add('playing');
+  } catch { toast('Couldn’t read that one aloud. Try again in a minute.'); }
   finally { btn.classList.remove('busy'); }
 }
 $('#liveRefresh').addEventListener('click', () => loadLive(true));
@@ -437,22 +534,29 @@ async function checkLiveDot() {
   } catch {}
 }
 
+/* ---------------- saved ---------------- */
+function renderSaved() {
+  const list = savedList();
+  $('#savedList').innerHTML = list.length
+    ? list.map((s) => rowHTML(s, { removable: true })).join('')
+    : '<div class="empty"><h2 class="h2">Nothing saved yet</h2><p>Tap the bookmark on any story to keep it here, even after the day’s show changes.</p></div>';
+  bindStoryHandles($('#view-saved'));
+}
+
 /* ---------------- words ---------------- */
 function collectWords(stories, date) {
   const words = store.get('words', []);
   const have = new Set(words.map((w) => w.term.toLowerCase()));
   for (const s of stories) {
-    if (s.word?.term && !have.has(s.word.term.toLowerCase())) {
-      words.unshift({ ...s.word, headline: s.headline, date }); have.add(s.word.term.toLowerCase());
-    }
+    if (s.word?.term && !have.has(s.word.term.toLowerCase())) { words.unshift({ ...s.word, headline: s.headline, date }); have.add(s.word.term.toLowerCase()); }
   }
   store.set('words', words.slice(0, 400));
 }
 function renderWords() {
   const words = store.get('words', []);
-  $('#wordsCount').textContent = `${words.length} word${words.length === 1 ? '' : 's'} collected`;
+  $('#wordsCount').textContent = `${words.length} collected`;
   $('#quizBtn').disabled = words.length < 4;
-  $('#wordList').innerHTML = words.map((w) => `<li class="word-item"><div class="term">${esc(w.term)}</div><p class="def">${esc(w.definition)}</p>${w.inContext ? `<p class="ctx">“${highlightWord(w.inContext, w.term)}”</p>` : ''}<div class="from">${esc(w.date)} · ${esc(w.headline)}</div></li>`).join('') || '<p class="hint">Words from each briefing land here.</p>';
+  $('#wordList').innerHTML = words.map((w) => `<li class="word-item"><div class="term">${esc(w.term)}</div><p class="def">${esc(w.definition)}</p>${w.inContext ? `<p class="ctx">“${highlightWord(w.inContext, w.term)}”</p>` : ''}<div class="from">${esc(new Date(w.date + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}, from “${esc(w.headline)}”</div></li>`).join('') || '<div class="empty"><h2 class="h2">No words yet</h2><p>Each story in the show teaches one level-up word. They collect here.</p></div>';
 }
 let quizScore = 0, quizN = 0;
 function quizQuestion() {
@@ -463,7 +567,7 @@ function quizQuestion() {
   const q = $('#quiz'); q.hidden = false;
   q.innerHTML = `<div class="q">Which word means…</div><div class="prompt">${esc(answer.definition)}</div>
     <div class="opts">${opts.map((o) => `<button class="opt" type="button" data-t="${esc(o.term)}">${esc(o.term)}</button>`).join('')}</div>
-    <div class="qfoot"><span>${quizScore}/${quizN} right</span><button class="btn btn-small btn-ghost" id="quizDone" type="button">Done</button></div>`;
+    <div class="qfoot"><span>${quizScore} of ${quizN} right</span><button class="btn btn-small btn-ghost" id="quizDone" type="button">Done</button></div>`;
   $$('.opt', q).forEach((b) => b.addEventListener('click', () => {
     quizN++; const right = b.dataset.t === answer.term; if (right) quizScore++;
     $$('.opt', q).forEach((x) => { x.disabled = true; if (x.dataset.t === answer.term) x.classList.add('right'); });
@@ -490,8 +594,8 @@ async function savePrefs(patch) {
   try {
     const r = await fetch('/api/prefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
     const d = await r.json(); if (!d.ok) throw new Error();
-    toast('Saved. Applies to the next briefing.');
-  } catch { toast('Couldn’t save that setting. Try again.'); }
+    toast('Saved. Starts with the next show.');
+  } catch { toast('That setting didn’t save. Try again.'); }
 }
 async function loadPrefs() {
   try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); store.set('voice', d.prefs.voice); renderSettings(); } } catch {}
@@ -499,16 +603,15 @@ async function loadPrefs() {
 $('#autoOffline').addEventListener('change', (e) => store.set('autoOffline', e.target.checked));
 $('#downloadNow').addEventListener('click', () => cacheAudio(true));
 async function buildNow(btn) {
-  btn.disabled = true; $('#buildMsg').textContent = 'Building… this takes about two minutes. You can leave the app open.';
-  $('#heroStatus').innerHTML = '<i class="live-dot"></i> Building your briefing…';
+  btn.disabled = true; $('#buildMsg').textContent = 'Building today’s show. This takes about five minutes; you can keep using the app.';
   try {
     const r = await fetch('/api/build', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'full', voice: store.get('voice', 'gemini-aoede'), count: store.get('count', 14) }) });
     const d = await r.json();
     if (!d.ok) throw new Error(d.error);
-    $('#buildMsg').textContent = `Done: ${d.stories} stories, ${mins(d.totalSeconds)} minutes.`;
-    toast('Your briefing is ready'); store.set('progress', null);
-    await loadBriefing(); showView('briefing');
-  } catch (e) { $('#buildMsg').textContent = e.message || 'Build failed.'; toast(e.message || 'Build failed'); loadBriefing(); }
+    $('#buildMsg').textContent = `Built: ${d.stories} stories, ${mins(d.totalSeconds)} minutes.`;
+    toast('Today’s show is ready'); store.set('progress', null);
+    await loadBriefing(); showView('today');
+  } catch (e) { $('#buildMsg').textContent = e.message || 'The build didn’t finish. Try again in a few minutes.'; loadBriefing(); }
   finally { btn.disabled = false; }
 }
 $('#buildNow').addEventListener('click', (e) => buildNow(e.currentTarget));
@@ -519,12 +622,13 @@ applySpeed();
 renderSettings();
 loadPrefs();
 const startView = new URLSearchParams(location.search).get('view');
-showView(startView || (store.get('view', 'briefing') === 'settings' ? 'briefing' : store.get('view', 'briefing')));
+const remembered = store.get('view', 'today');
+showView(startView || (['today', 'live', 'saved', 'words'].includes(remembered) ? remembered : 'today'));
+if (location.hash.startsWith('#story-')) history.replaceState(null, '', location.pathname + location.search);
 loadBriefing();
 setTimeout(checkLiveDot, 2500);
 setInterval(() => { if (document.visibilityState === 'visible') checkLiveDot(); }, 10 * 60e3);
 document.addEventListener('visibilitychange', () => {
-  // Opening the app after 3 AM picks up the new day's briefing.
   if (document.visibilityState === 'visible' && briefing && briefing.date !== new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date())) loadBriefing();
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
