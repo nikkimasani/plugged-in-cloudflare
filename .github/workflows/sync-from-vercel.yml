@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: sync-shared-plugged-in-code
@@ -60,3 +61,13 @@ jobs:
           git add -A
           git commit -m "sync: mirror shared code from Vercel source"
           git push
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+        id: commit
+
+      # Commits made with the workflow token don't start other workflows, so
+      # kick off the Cloudflare deploy explicitly.
+      - name: Deploy the synced code to Cloudflare Pages
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-cloudflare-pages.yml --repo "$GITHUB_REPOSITORY" --ref main
