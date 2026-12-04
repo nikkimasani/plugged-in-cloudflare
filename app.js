@@ -102,17 +102,27 @@ function renderBriefing(data) {
     startBriefing(idx >= 0 ? idx : 0, 0);
   }));
 
-  $('#stories').innerHTML = stories.map((s, i) => storyHTML(s, i)).join('');
+  $('#stories').innerHTML = stories.map((s, i) => storyHTML(s, i)).join('') + lightningHTML(b.lightning);
+  $('[data-lightning-play]')?.addEventListener('click', () => { const idx = buildQueue().findIndex((q) => q.id === 'lightning'); if (idx >= 0) startBriefing(idx, 0); });
   bindStoryActions();
   collectWords(stories, b.date);
   maybeAutoOffline();
+}
+
+function lightningHTML(l) {
+  if (!l?.items?.length) return '';
+  return `<section class="lightning" aria-label="Lightning round">
+    <div class="kicker"><span class="cat" style="--cat:var(--signal)">Lightning round</span><span>with Theo</span></div>
+    <ul>${l.items.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.line)}</a><span>${esc(x.outlet)}</span></li>`).join('')}</ul>
+    ${l.audio?.url ? '<button class="act" type="button" data-lightning-play><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>Listen</button>' : ''}
+  </section>`;
 }
 
 function storyHTML(s, i) {
   const src = (s.sources || []).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener" class="${x.newsletter ? 'nl' : ''}">${esc(x.name)}</a>`).join(' · ');
   const w = s.word;
   return `<article class="story" id="s-${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--signal)'}">
-    <div class="kicker"><span>${String(i + 1).padStart(2, '0')}</span><span class="cat">${esc(s.catLabel || s.cat)}</span><span>${mins(s.audio?.seconds)} min</span>${s.late ? '<span class="late">Just in</span>' : ''}</div>
+    <div class="kicker"><span>${String(i + 1).padStart(2, '0')}</span><span class="cat">${esc(s.catLabel || s.cat)}</span><span>${mins(s.audio?.seconds)} min</span>${s.host ? `<span>${s.host === 'theo' ? 'Theo' : 'Maya'}</span>` : ''}${s.late ? '<span class="late">Just in</span>' : ''}</div>
     <h2 class="headline">${esc(s.headline)}</h2>
     <p class="gist">${highlightWord(s.gist, w?.term)}</p>
     ${w ? `<button class="word-chip" type="button" data-word><span>Level-up</span><b>${esc(w.term)}</b></button>` : ''}
@@ -169,11 +179,13 @@ function buildQueue() {
   if (!briefing) return [];
   const b = briefing;
   const label = (id, i) => {
-    if (id === 'intro') return { title: 'Good morning', kicker: 'Intro' };
-    if (id === 'outro') return { title: 'That’s the briefing', kicker: 'Outro' };
+    if (id === 'intro') return { title: 'Good morning', kicker: 'Cold open · Maya' };
+    if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits · Theo' };
+    if (id === 'outro') return { title: 'Word game & sign-off', kicker: 'Outro · Maya' };
     const idx = b.stories.findIndex((s) => s.id === id);
     const s = b.stories[idx];
-    return { title: s?.headline || '', kicker: `${String(idx + 1).padStart(2, '0')} · ${s?.catLabel || ''}`, storyId: id };
+    const host = s?.host ? ` · ${s.host === 'theo' ? 'Theo' : 'Maya'}` : '';
+    return { title: s?.headline || '', kicker: `${String(idx + 1).padStart(2, '0')} · ${s?.catLabel || ''}${host}`, storyId: id };
   };
   if (b.full?.url && b.full.chapters?.length) {
     return b.full.chapters.map((c, i) => ({ id: c.id, url: b.full.url, start: c.start, end: c.end, ...label(c.id, i) }));

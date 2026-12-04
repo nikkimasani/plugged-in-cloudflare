@@ -13,6 +13,7 @@ Nikki's personal news briefing. Every morning it reads the news and the newslett
 
 - **Morning briefing**, built at 3:00 AM Houston time. Stories that break by 4:45 AM are added at the end. About 14 stories and 30 minutes, covering top news, politics, Houston, tech & AI, money, pop culture and sports.
 - **Listen mode** made for the car: the whole briefing is one continuous audio file with chapter markers, so it keeps playing with the screen locked or through CarPlay or Bluetooth. Steering-wheel *next* skips a story. *Previous* replays the current story, or goes back one if you press it in the first 4 seconds. Today's audio is saved on the phone so the drive doesn't depend on signal.
+- **Show format**: original theme music and chimes, two hosts (Maya and Theo) trading stories, a cold open, a Lightning Round of quick hits, and a level-up word game to sign off.
 - **Read mode**: a 3-line gist per story, then **Go deeper** for the full story, **Lost me** for a plain-words version, and sources.
 - **Skim**: stories as swipeable full-screen cards.
 - **Level-up words**: one per story, highlighted in context, collected in a Words tab with a quiz.

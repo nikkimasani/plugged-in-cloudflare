@@ -196,3 +196,9 @@ mark.lw{background:linear-gradient(transparent 62%,var(--signal-soft) 62%);color
 @keyframes shimmer{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .skim mark.lw{background:linear-gradient(transparent 62%,rgba(255,90,42,.4) 62%)}
+.lightning{border-top:3px double var(--ink);padding:20px 0 8px;margin-top:6px}
+.lightning ul{list-style:none;margin:12px 0 14px;padding:0;counter-reset:q}
+.lightning li{counter-increment:q;display:grid;grid-template-columns:28px 1fr;gap:2px 8px;padding:9px 0;border-bottom:1px dashed var(--rule)}
+.lightning li::before{content:counter(q);font:700 20px/1 var(--serif);color:var(--signal);grid-row:span 2}
+.lightning li a{text-decoration:none;font-size:16px;color:var(--ink)}
+.lightning li span{font:500 11px/1.4 var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
