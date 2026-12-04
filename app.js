@@ -10,6 +10,7 @@ const CAT_COLOR = { top: 'var(--c-top)', politics: 'var(--c-politics)', houston:
 const CATS = [['all', 'All'], ['top', 'Top'], ['politics', 'Politics'], ['houston', 'Houston'], ['tech', 'Tech & AI'], ['money', 'Money'], ['culture', 'Culture'], ['sports', 'Sports']];
 const VOICES = [['gemini-aoede', 'Aoede · warm'], ['gemini-puck', 'Puck · upbeat'], ['openai-nova', 'Nova · steady']];
 const SPEEDS = [1, 1.15, 1.3, 1.5];
+const COUNTS = [[10, '10 · ~20 min'], [14, '14 · ~30 min'], [18, '18 · ~40 min'], [22, '22 · ~50 min']];
 
 let briefing = null;
 let queue = [];          // [{id, title, kicker, url, storyId}]
@@ -103,7 +104,6 @@ function renderBriefing(data) {
 
   $('#stories').innerHTML = stories.map((s, i) => storyHTML(s, i)).join('');
   bindStoryActions();
-  buildQueue();
   collectWords(stories, b.date);
   maybeAutoOffline();
 }
@@ -157,64 +157,115 @@ function bindStoryActions() {
 }
 
 /* ---------------- audio player ---------------- */
+// Briefings play as ONE continuous file with chapter markers (so iPhones keep
+// going with the screen locked or in the car). Older briefings without the
+// joined file fall back to one clip per story.
 const audio = $('#audio');
 let speed = store.get('speed', 1);
+let fullMode = false;
+let lastChapter = -1;
 
 function buildQueue() {
-  if (!briefing) return;
+  if (!briefing) return [];
   const b = briefing;
+  const label = (id, i) => {
+    if (id === 'intro') return { title: 'Good morning', kicker: 'Intro' };
+    if (id === 'outro') return { title: 'That’s the briefing', kicker: 'Outro' };
+    const idx = b.stories.findIndex((s) => s.id === id);
+    const s = b.stories[idx];
+    return { title: s?.headline || '', kicker: `${String(idx + 1).padStart(2, '0')} · ${s?.catLabel || ''}`, storyId: id };
+  };
+  if (b.full?.url && b.full.chapters?.length) {
+    return b.full.chapters.map((c, i) => ({ id: c.id, url: b.full.url, start: c.start, end: c.end, ...label(c.id, i) }));
+  }
   const segs = [];
-  if (b.intro?.audio?.url) segs.push({ id: 'intro', title: 'Good morning', kicker: 'Intro', url: b.intro.audio.url });
-  b.stories.forEach((s, i) => s.audio?.url && segs.push({ id: s.id, storyId: s.id, title: s.headline, kicker: `${String(i + 1).padStart(2, '0')} · ${s.catLabel}`, url: s.audio.url }));
-  if (b.outro?.audio?.url) segs.push({ id: 'outro', title: 'That’s the briefing', kicker: 'Outro', url: b.outro.audio.url });
-  if (queueKind !== 'single') queue = segs;
+  if (b.intro?.audio?.url) segs.push({ id: 'intro', url: b.intro.audio.url, ...label('intro') });
+  b.stories.forEach((s) => s.audio?.url && segs.push({ id: s.id, url: s.audio.url, ...label(s.id) }));
+  if (b.outro?.audio?.url) segs.push({ id: 'outro', url: b.outro.audio.url, ...label('outro') });
   return segs;
 }
 
-function startBriefing(index = 0, time = 0) {
+function startBriefing(index = 0, offset = 0) {
   queueKind = 'briefing';
-  queue = buildQueue() || [];
+  queue = buildQueue();
+  fullMode = Boolean(queue[0]?.start != null);
   if (!queue.length) { toast('No audio in this briefing yet'); return; }
-  playAt(Math.max(0, Math.min(index, queue.length - 1)), time);
+  playAt(Math.max(0, Math.min(index, queue.length - 1)), offset);
 }
 
-function playAt(i, time = 0) {
-  qIndex = i;
+function seekTo(t) {
+  if (audio.readyState >= 1) { audio.currentTime = t; return; }
+  audio.addEventListener('loadedmetadata', () => { audio.currentTime = t; }, { once: true });
+}
+
+function showSegment(i) {
   const seg = queue[i]; if (!seg) return;
-  audio.src = seg.url;
-  audio.playbackRate = speed;
-  audio.addEventListener('loadedmetadata', function once() { audio.removeEventListener('loadedmetadata', once); if (time) audio.currentTime = time; }, { once: true });
-  audio.play().catch(() => {});
   $('#player').hidden = false; document.body.classList.add('has-player');
   $('#playerKicker').textContent = queueKind === 'single' ? seg.kicker : `${seg.kicker} · ${i + 1}/${queue.length}`;
   $('#playerTitle').textContent = seg.title;
   updateMediaSession(seg);
-  $$('.rundown button').forEach((b) => b.classList.toggle('is-playing', b.dataset.id === seg.storyId));
-  $$('.act[data-play]').forEach((b) => b.classList.toggle('playing', b.dataset.play === seg.storyId));
+  $$('.rundown button').forEach((btn) => btn.classList.toggle('is-playing', btn.dataset.id === seg.storyId));
+  $$('.act[data-play]').forEach((btn) => btn.classList.toggle('playing', btn.dataset.play === seg.storyId));
   if (queueKind === 'briefing' && seg.storyId) $(`.rundown button[data-id="${seg.storyId}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
 }
 
-function next() { if (qIndex < queue.length - 1) playAt(qIndex + 1); else { audio.pause(); } }
-// Steering-wheel "back": replays the current story, or goes to the previous one in the first 4 seconds.
-function prev() { if (audio.currentTime > 4 || qIndex === 0) { audio.currentTime = 0; audio.play().catch(() => {}); } else playAt(qIndex - 1); }
+function playAt(i, offset = 0) {
+  qIndex = i; lastChapter = i;
+  const seg = queue[i]; if (!seg) return;
+  const fileUrl = seg.url;
+  if (!audio.src || audio.src !== fileUrl) { audio.src = fileUrl; }
+  audio.playbackRate = speed;
+  seekTo((fullMode && queueKind === 'briefing' ? seg.start : 0) + offset);
+  audio.play().catch(() => {});
+  showSegment(i);
+}
+
+function chapterAt(t) {
+  for (let i = queue.length - 1; i >= 0; i--) if (t + 0.05 >= queue[i].start) return i;
+  return 0;
+}
+
+function next() {
+  if (qIndex < queue.length - 1) {
+    if (queueKind === 'briefing' && queue[qIndex].storyId) markHeard(queue[qIndex].storyId);
+    playAt(qIndex + 1);
+  } else audio.pause();
+}
+// Steering-wheel "back": replays the current story, or goes to the previous one in its first 4 seconds.
+function prev() {
+  const into = fullMode && queueKind === 'briefing' ? audio.currentTime - queue[qIndex].start : audio.currentTime;
+  if (into > 4 || qIndex === 0) playAt(qIndex);
+  else playAt(qIndex - 1);
+}
 
 audio.addEventListener('ended', () => {
   const seg = queue[qIndex];
   if (queueKind === 'briefing' && seg?.storyId) markHeard(seg.storyId);
-  if (queueKind === 'briefing' && qIndex < queue.length - 1) playAt(qIndex + 1);
-  else { $('#player').classList.remove('is-playing'); if (queueKind === 'briefing') store.set('progress', null); }
+  if (queueKind === 'briefing' && !fullMode && qIndex < queue.length - 1) { playAt(qIndex + 1); return; }
+  $('#player').classList.remove('is-playing');
+  if (queueKind === 'briefing') store.set('progress', null);
 });
 audio.addEventListener('play', () => { $('#player').classList.add('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
 audio.addEventListener('pause', () => { $('#player').classList.remove('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
-audio.addEventListener('error', () => { if (audio.src) toast('That clip didn’t load. Skipping ahead.'); if (queueKind === 'briefing') setTimeout(next, 800); });
+audio.addEventListener('error', () => { if (audio.src) toast('Audio didn’t load. Check your connection.'); if (queueKind === 'briefing' && !fullMode) setTimeout(next, 800); });
 audio.addEventListener('timeupdate', () => {
-  const d = audio.duration || 0;
-  $('#playerBar').style.width = d ? `${(audio.currentTime / d) * 100}%` : '0';
-  if (queueKind === 'briefing' && briefing && (Math.round(audio.currentTime) % 5 === 0)) {
-    store.set('progress', { date: briefing.date, index: qIndex, time: audio.currentTime });
+  const t = audio.currentTime;
+  let segStart = 0, segEnd = audio.duration || 0;
+  if (fullMode && queueKind === 'briefing') {
+    const ci = chapterAt(t);
+    if (ci !== lastChapter) {
+      if (queue[lastChapter]?.storyId && ci > lastChapter) markHeard(queue[lastChapter].storyId);
+      lastChapter = ci; qIndex = ci; showSegment(ci);
+    }
+    segStart = queue[ci].start; segEnd = queue[ci].end;
   }
-  if ('mediaSession' in navigator && d && navigator.mediaSession.setPositionState) {
-    try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: audio.playbackRate, position: Math.min(audio.currentTime, d) }); } catch {}
+  const d = segEnd - segStart;
+  $('#playerBar').style.width = d > 0 ? `${Math.min(100, ((t - segStart) / d) * 100)}%` : '0';
+  if (queueKind === 'briefing' && briefing && Math.round(t) % 5 === 0) {
+    store.set('progress', { date: briefing.date, index: qIndex, time: t - (fullMode ? queue[qIndex].start : 0) });
+  }
+  if ('mediaSession' in navigator && audio.duration && navigator.mediaSession.setPositionState) {
+    try { navigator.mediaSession.setPositionState({ duration: audio.duration, playbackRate: audio.playbackRate, position: Math.min(t, audio.duration) }); } catch {}
   }
 });
 
@@ -254,7 +305,7 @@ $('#playDrive').addEventListener('click', () => {
 /* ---------------- offline audio ---------------- */
 async function cacheAudio(manual = false) {
   if (!briefing || !('caches' in window)) return;
-  const urls = buildQueue().map((s) => s.url);
+  const urls = [...new Set(buildQueue().map((s) => s.url))];
   const el = $('#offlineState');
   try {
     const cache = await caches.open('pi-audio-v1');
@@ -415,10 +466,23 @@ $('#quizBtn').addEventListener('click', () => { quizScore = 0; quizN = 0; quizQu
 function renderSettings() {
   const v = store.get('voice', 'gemini-aoede');
   $('#voiceSeg').innerHTML = VOICES.map(([id, l]) => `<button type="button" class="${v === id ? 'is-on' : ''}" data-v="${id}">${l}</button>`).join('');
-  $$('#voiceSeg button').forEach((b) => b.addEventListener('click', () => { store.set('voice', b.dataset.v); renderSettings(); toast('Voice saved. It applies to the next build.'); }));
+  $$('#voiceSeg button').forEach((b) => b.addEventListener('click', () => { store.set('voice', b.dataset.v); renderSettings(); savePrefs({ voice: b.dataset.v }); }));
+  const c = store.get('count', 14);
+  $('#countSeg').innerHTML = COUNTS.map(([n, l]) => `<button type="button" class="${c === n ? 'is-on' : ''}" data-c="${n}">${l}</button>`).join('');
+  $$('#countSeg button').forEach((b) => b.addEventListener('click', () => { store.set('count', +b.dataset.c); renderSettings(); savePrefs({ count: +b.dataset.c }); }));
   $('#speedSeg').innerHTML = SPEEDS.map((s) => `<button type="button" class="${speed === s ? 'is-on' : ''}" data-s="${s}">${s}×</button>`).join('');
   $$('#speedSeg button').forEach((b) => b.addEventListener('click', () => { speed = +b.dataset.s; store.set('speed', speed); applySpeed(); }));
   $('#autoOffline').checked = store.get('autoOffline', true);
+}
+async function savePrefs(patch) {
+  try {
+    const r = await fetch('/api/prefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
+    const d = await r.json(); if (!d.ok) throw new Error();
+    toast('Saved. Applies to the next briefing.');
+  } catch { toast('Couldn’t save that setting. Try again.'); }
+}
+async function loadPrefs() {
+  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); store.set('voice', d.prefs.voice); renderSettings(); } } catch {}
 }
 $('#autoOffline').addEventListener('change', (e) => store.set('autoOffline', e.target.checked));
 $('#downloadNow').addEventListener('click', () => cacheAudio(true));
@@ -426,7 +490,7 @@ async function buildNow(btn) {
   btn.disabled = true; $('#buildMsg').textContent = 'Building… this takes about two minutes. You can leave the app open.';
   $('#heroStatus').innerHTML = '<i class="live-dot"></i> Building your briefing…';
   try {
-    const r = await fetch('/api/build', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'full', voice: store.get('voice', 'gemini-aoede') }) });
+    const r = await fetch('/api/build', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'full', voice: store.get('voice', 'gemini-aoede'), count: store.get('count', 14) }) });
     const d = await r.json();
     if (!d.ok) throw new Error(d.error);
     $('#buildMsg').textContent = `Done: ${d.stories} stories, ${mins(d.totalSeconds)} minutes.`;
@@ -441,6 +505,7 @@ $('#buildNowEmpty').addEventListener('click', (e) => buildNow(e.currentTarget));
 /* ---------------- boot ---------------- */
 applySpeed();
 renderSettings();
+loadPrefs();
 const startView = new URLSearchParams(location.search).get('view');
 showView(startView || (store.get('view', 'briefing') === 'settings' ? 'briefing' : store.get('view', 'briefing')));
 loadBriefing();
