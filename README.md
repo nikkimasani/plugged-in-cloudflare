@@ -85,7 +85,7 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 |---|---|---|
 | `GET /api/briefing[?date=YYYY-MM-DD]` | open | Today's show (or the latest one) |
 | `POST /api/build` | passcode, one rebuild every 45 minutes | "Build now" in Settings |
-| `GET /api/build?mode=full\|topup\|public\|extras\|mystery\|spark\|word\|retone\|buzz` | `CRON_SECRET` | Nightly build and morning top-up (Vercel Cron); the other modes redo one part of today's show (`extras` = cold open, joke, handoffs, sign-off and two truths and a lie; keeps today's mystery); add `&manual=1` to ignore weekend rules |
+| `GET /api/build?mode=full\|topup\|public\|extras\|mystery\|spark\|word\|retone\|buzz\|scoreboard` | `CRON_SECRET` | Nightly build and morning top-up (Vercel Cron); the other modes redo one part of today's show (`extras` = cold open, joke, handoffs, sign-off and two truths and a lie; keeps today's mystery); add `&manual=1` to ignore weekend rules |
 | `GET /api/ticker` | open | Scores and headlines for the ticker |
 | `GET /api/commute` | passcode | Live drive time and incidents to work |
 | `GET /api/evening` | `CRON_SECRET` | Drive-home show build, drive refresh and traffic alert (cron); `&force=build|refresh` |
