@@ -123,6 +123,9 @@ function toggleSave(story) {
 }
 
 /* ---------------- today ---------------- */
+// Reload when the current show changes under an open app (new day, or noon on a weekday).
+let shownFor = '';
+const showSlot = () => { const d = new Date(); return `${d.toDateString()}-${d.getHours() >= 12 ? 'pm' : 'am'}`; };
 let edition = 'auto';
 async function loadBriefing() {
   $('#featured').innerHTML = '<div class="feat skeleton"></div>';
@@ -146,7 +149,11 @@ async function loadBriefing() {
   }
   renderToday(data || {});
   if (data?.building) setTimeout(loadBriefing, 30000);
+  shownFor = showSlot();
 }
+const recheckShow = () => { if (edition === 'auto' && shownFor && showSlot() !== shownFor && !document.hidden) loadBriefing(); };
+document.addEventListener('visibilitychange', recheckShow);
+setInterval(recheckShow, 5 * 60e3);
 
 const bkey = () => (briefing ? `${briefing.date}${briefing.edition === 'pm' ? '-pm' : ''}` : '');
 function heardSet() { return new Set(store.get(`heard.${bkey()}`, [])); }
@@ -289,16 +296,44 @@ function rowHTML(s, { removable = false } = {}) {
 }
 
 const kfmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n || 0));
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+let trGeo = store.get('trGeo', 'us');
+function renderSearches() {
+  const el = $('#searchWrap'); if (!el) return;
+  const t = (live || store.get('liveCache', null))?.trends || {};
+  const list = (trGeo === 'tx' ? t.tx : t.us) || [];
+  const geoBtns = `<div class="tr-geo">${[['us', 'Across the US'], ['tx', 'In Texas']].map(([v, l]) => `<button type="button" class="chip ${trGeo === v ? 'on' : ''}" data-geo="${v}">${l}</button>`).join('')}</div>`;
+  el.innerHTML = geoBtns + (list.length ? `<div class="ts-list">${list.map((x) => {
+    const top = x.news[0];
+    return `<article class="ts">
+      <a class="ts-main" href="${esc(top.url)}" target="_blank" rel="noopener">
+        ${x.image ? `<img class="ts-img" src="${esc(x.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        <div class="ts-body"><h3>${esc(x.title)}</h3>${x.traffic ? `<span class="ts-traffic">${esc(x.traffic)} searches</span>` : ''}<p>${esc(x.why)}</p></div>
+      </a>
+      <ul class="ts-news">${x.news.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener"><span>${esc(n.title)}</span><b>${esc(n.source || host(n.url))}</b></a></li>`).join('')}</ul>
+    </article>`; }).join('')}</div><p class="hint">What people are searching on Google right now. Updates every few minutes.</p>` : '<p class="hint">Nothing trending here yet. Check back in a few minutes.</p>');
+  $$('[data-geo]', el).forEach((b) => b.addEventListener('click', () => { trGeo = b.dataset.geo; store.set('trGeo', trGeo); renderSearches(); }));
+}
+
 function renderSocial() {
   const el = $('#socialWrap'); if (!el) return;
   const list = (live || store.get('liveCache', null))?.social || [];
-  el.innerHTML = list.length ? `<section class="trend" aria-labelledby="socialTitle"><div class="section-row"><h2 class="h2" id="socialTitle">On Bluesky</h2></div>
+  el.innerHTML = list.length ? `<section class="trend" aria-label="On Bluesky">
     ${list.map((x) => `<article class="tr">
       <h3 class="tr-topic">${esc(x.topic)}</h3>${x.about ? `<p class="tr-about">${esc(x.about)}</p>` : ''}
-      <a class="tr-post" href="${esc(x.post.url)}" target="_blank" rel="noopener"><p>${esc(x.post.text)}</p><span class="tr-meta"><b>${esc(x.post.author)}</b><span>${kfmt(x.post.likes)} likes</span></span></a>
+      <a class="tr-post" href="${esc(x.post.url)}" target="_blank" rel="noopener">
+        ${x.post.image ? `<img class="tr-img" src="${esc(x.post.image)}" alt="${esc(x.post.alt || '')}" loading="lazy" onerror="this.remove()">` : ''}
+        <p>${esc(x.post.text)}</p>
+        ${x.post.link?.title ? `<span class="tr-link">${esc(x.post.link.title)}<i>${esc(host(x.post.link.url))}</i></span>` : ''}
+        <span class="tr-meta"><b>${esc(x.post.author)}</b><span>${kfmt(x.post.likes)} likes</span></span></a>
       ${x.topReply ? `<a class="tr-reply" href="${esc(x.topReply.url)}" target="_blank" rel="noopener"><span class="tr-label">Top reply</span><p>${esc(x.topReply.text)}</p><span class="tr-meta"><b>${esc(x.topReply.author)}</b><span>${kfmt(x.topReply.likes)} likes</span></span></a>` : ''}
-    </article>`).join('')}</section>` : '';
+    </article>`).join('')}<p class="hint">Trending topics on Bluesky, with the most-liked post and reply.</p></section>` : '<p class="hint">Nothing trending on Bluesky yet.</p>';
 }
+
+$$('#trendSeg button').forEach((b) => b.addEventListener('click', () => {
+  $$('#trendSeg button').forEach((x) => { const on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on); });
+  $$('.tr-pane').forEach((p) => { p.hidden = p.id !== `pane-${b.dataset.tr}`; });
+}));
 
 function renderBuzz() {
   const el = $('#buzzWrap'); if (!el) return;
@@ -313,9 +348,11 @@ function renderReddit() {
   renderSocial(); renderBuzz();
   const el = $('#redditWrap'); if (!el) return;
   const list = (live || store.get('liveCache', null))?.reddit || [];
-  el.innerHTML = list.length ? `<section class="trend" aria-labelledby="redditTitle"><div class="section-row"><h2 class="h2" id="redditTitle">Reddit front page</h2></div>
-    <ol class="reddit-list">${list.slice(0, 8).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}${p.score != null ? `<span>${kfmt(p.score)} upvotes</span><span>${kfmt(p.comments)} comments</span>` : ''}</span></a></li>`).join('')}</ol></section>` : '';
-  const empty = $('#trendEmpty'); if (empty) empty.hidden = !!(list.length || ((live || store.get('liveCache', null))?.social || []).length);
+  el.innerHTML = list.length ? `<section class="trend" aria-label="Reddit front page">
+    <ol class="reddit-list">${list.slice(0, 8).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}${p.score != null ? `<span>${kfmt(p.score)} upvotes</span><span>${kfmt(p.comments)} comments</span>` : ''}</span></a></li>`).join('')}</ol><p class="hint">Today's top posts from your Reddit digest.</p></section>` : '<p class="hint">Your Reddit front page shows up here once the daily digest email starts arriving.</p>';
+  renderSearches();
+  const at = (live || store.get('liveCache', null))?.builtAt;
+  const td = $('#trendDate'); if (td) td.textContent = at ? `Updated ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'What people are talking about';
 }
 
 function happyHourHTML(h) {

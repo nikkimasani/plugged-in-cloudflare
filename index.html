@@ -107,8 +107,14 @@
   <section class="view" id="view-trending" aria-labelledby="trendTitle">
     <header class="top"><div><p class="top-date" id="trendDate">What people are talking about</p><h1 class="top-title" id="trendTitle">Trending</h1></div></header>
     <div id="buzzWrap"></div>
-    <div id="socialWrap"></div>
-    <div id="redditWrap"></div>
+    <div class="seg trend-seg" id="trendSeg" role="group" aria-label="Trending source">
+      <button type="button" class="is-on" data-tr="search" aria-pressed="true">Searches</button>
+      <button type="button" data-tr="social" aria-pressed="false">Social</button>
+      <button type="button" data-tr="reddit" aria-pressed="false">Reddit</button>
+    </div>
+    <div class="tr-pane" id="pane-search"><div id="searchWrap"></div></div>
+    <div class="tr-pane" id="pane-social" hidden><div id="socialWrap"></div></div>
+    <div class="tr-pane" id="pane-reddit" hidden><div id="redditWrap"></div></div>
     <p class="hint trend-empty" id="trendEmpty" hidden>Nothing trending yet. Check back in a few minutes.</p>
   </section>
 
