@@ -549,7 +549,8 @@ async function loadTicker() {
     const d = await (await fetch('/api/ticker', { cache: 'no-store' })).json();
     if (!d.ok) return;
     const items = [
-      ...d.games.map(gameChip),
+      ...(d.games.length ? ['<span class="tk-label">Scores</span>', ...d.games.map(gameChip)] : []),
+      ...(d.headlines.length ? ['<span class="tk-label">Headlines</span>'] : []),
       ...d.headlines.map((h) => `<a class="tk-head" href="${esc(h.link)}" target="_blank" rel="noopener" style="--cat:${CAT_COLOR[h.cat] || 'var(--accent)'}"><i></i>${esc(h.title)}</a>`),
     ];
     if (!items.length) { $('#ticker').hidden = true; return; }
@@ -559,7 +560,7 @@ async function loadTicker() {
     track.style.setProperty('--dur', `${Math.max(30, items.length * 6)}s`);
     const live = d.games.some((g) => g.state === 'in');
     $('#tickerBadge').classList.toggle('is-live', live);
-    $('#tickerBadge').lastChild.textContent = live ? 'Live' : d.games.length ? 'Scores' : 'News';
+    $('#tickerBadge').lastChild.textContent = live ? 'Live' : 'Now';
     $('#ticker').hidden = false;
   } catch {}
 }
