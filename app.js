@@ -245,13 +245,18 @@ function renderBubbles() {
   $$('[data-bubble]').forEach((el) => el.addEventListener('click', () => openSkim(briefing.stories.filter((s) => s.cat === el.dataset.bubble))));
 }
 
+// The newsletters (from her Gmail) a story drew on.
+const inboxNames = (s) => [...new Set((s.sources || []).filter((x) => x.newsletter).map((x) => x.name))];
+const srcName = (s) => inboxNames(s)[0] || s.sources?.[0]?.name || '';
+const inboxChip = (s) => (inboxNames(s).length ? '<span class="inbox-chip">From your inbox</span>' : '');
+
 function rowHTML(s, { removable = false } = {}) {
   return `<article class="row ${s.image ? '' : 'noimg'}" data-story="${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}" tabindex="0">
     <div>
       <span class="row-cat">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>
       <h3>${esc(s.headline)}</h3>
       <p>${esc(s.gist)}</p>
-      <div class="row-meta"><span>${esc(s.sources?.[0]?.name || '')}</span><span>${mins(s.audio?.seconds)} min</span>${s.host ? `<span>${HOST[s.host] || ''}</span>` : ''}${s.late ? '<span class="new">Just in</span>' : ''}
+      <div class="row-meta">${inboxChip(s)}<span>${esc(srcName(s))}</span><span>${mins(s.audio?.seconds)} min</span>${s.host ? `<span>${HOST[s.host] || ''}</span>` : ''}${s.late ? '<span class="new">Just in</span>' : ''}
         <span class="row-actions">
           ${s.audio?.url || briefing?.full?.url ? `<button class="mini" type="button" data-listen="${s.id}" aria-label="Listen">${playSvg}</button>` : ''}
           <button class="mini ${isSaved(s.id) ? 'on' : ''}" type="button" data-save="${s.id}" aria-label="${removable ? 'Remove from Saved' : 'Save for later'}">${bookmarkSvg}</button>
@@ -316,12 +321,13 @@ function openReader(s) {
   markRead(s.id);
   bump(s.cat, 1);
   const w = s.word;
-  const src = (s.sources || []).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(', ');
+  const src = [...new Map((s.sources || []).map((x) => [x.name + (x.newsletter ? '*' : ''), x])).values()].map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}${x.newsletter ? ' (your email)' : ''}</a>`).join(', ');
   $('#readerBody').innerHTML = `
     ${s.image ? `<div class="r-hero" style="--cat:${CAT_COLOR[s.cat]};background-image:${cssUrl(s.image)}" role="img" aria-label=""></div>` : ''}
     <div class="r-cat" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}"><span class="pill">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span></div>
     <h1 class="r-title" id="readerTitle">${esc(s.headline)}</h1>
-    <div class="r-meta"><span>${esc(s.sources?.[0]?.name || '')}</span><span>${mins(((s.full || '').split(/\s+/).length / 230) * 60)} min read</span>${s.host ? `<span>Read on air by ${HOST[s.host]}</span>` : ''}</div>
+    ${inboxNames(s).length ? `<p class="r-inbox">From your newsletters: ${esc(inboxNames(s).join(', '))}</p>` : ''}
+    <div class="r-meta"><span>${esc(srcName(s))}</span><span>${mins(((s.full || '').split(/\s+/).length / 230) * 60)} min read</span>${s.host ? `<span>Read on air by ${HOST[s.host]}</span>` : ''}</div>
     <p class="r-lead">${highlightWord(s.gist, w?.term)}</p>
     <button class="btn btn-ghost r-lost" type="button" id="lostBtn" aria-expanded="false">Lost me? Say it simpler</button>
     <div class="r-simple" id="rSimple" hidden>${esc(s.simpler || s.gist)}</div>
@@ -596,16 +602,15 @@ function renderRoute(t, label) {
   const word = { ok: 'Normal traffic', slow: `${t.delayMinutes} min slower`, bad: `${t.delayMinutes} min slower` }[level];
   const inc = t.incidents?.[0];
   $('#driveRoute').className = `route route-${level}`;
+  const arrive = t.arrive ? String(t.arrive).replace(' ', '\u00a0') : '';
   $('#driveRoute').innerHTML = `
-    <svg viewBox="0 0 320 44" preserveAspectRatio="none" aria-hidden="true">
-      <line x1="10" y1="22" x2="306" y2="22" class="route-base"/>
-      <line x1="10" y1="22" x2="306" y2="22" class="route-live"/>
-      ${inc ? '<circle cx="168" cy="22" r="6" class="route-inc"/>' : ''}
-      <circle cx="10" cy="22" r="6" class="route-home"/>
-      <path d="M306 8a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8z" class="route-pin"/>
-    </svg>
+    <div class="route-track" aria-hidden="true">
+      <span class="route-home"></span>
+      <span class="route-line">${inc ? '<span class="route-inc"></span>' : ''}</span>
+      <svg class="route-pin" viewBox="0 0 16 22"><path d="M8 0a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8z"/><circle cx="8" cy="8" r="3" fill="var(--surface)"/></svg>
+    </div>
     <div class="route-labels"><span>${t.home ? 'Main St' : 'Home'}</span><strong>${t.minutes} min</strong><span>${t.home ? 'Home' : 'Main St'}</span></div>
-    <p class="route-note">${label}: ${word}${t.arrive ? `, there by ${t.arrive}` : ''}${inc ? `. ${cap(inc.kind)}${inc.road ? ` on ${inc.road}` : ''}` : ''}</p>`;
+    <p class="route-note">${esc(label)}: ${word.toLowerCase().startsWith('normal') ? word.toLowerCase() : word}${arrive ? `. There by ${arrive}` : ''}${inc ? `. ${esc(cap(inc.kind))}${inc.road ? ` on ${esc(inc.road)}` : ''}` : ''}</p>`;
   $('#driveRoute').hidden = false;
 }
 
