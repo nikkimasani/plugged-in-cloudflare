@@ -122,11 +122,12 @@ function toggleSave(story) {
 }
 
 /* ---------------- today ---------------- */
+let edition = 'auto';
 async function loadBriefing() {
   $('#featured').innerHTML = '<div class="feat skeleton"></div>';
   let data = null;
   try {
-    const r = await fetch('/api/briefing', { cache: 'no-store' });
+    const r = await fetch(`/api/briefing?edition=${edition}`, { cache: 'no-store' });
     data = await r.json();
     if (data.briefing) store.set('lastBriefing', data.briefing);
   } catch {
@@ -134,17 +135,26 @@ async function loadBriefing() {
     if (cached) data = { briefing: cached, stale: true, offline: true };
   }
   briefing = data?.briefing || null;
+  // Morning / Drive home switch, once the evening show exists.
+  const both = Boolean(data?.editions?.pm);
+  $('#editionSeg').hidden = !both;
+  if (both) {
+    const cur = briefing?.edition === 'pm' ? 'pm' : 'am';
+    $('#editionSeg').innerHTML = [['am', 'Morning show'], ['pm', 'Drive home']].map(([v, l]) => `<button type="button" class="${cur === v ? 'is-on' : ''}" data-ed="${v}" aria-pressed="${cur === v}">${l}</button>`).join('');
+    $$('#editionSeg button').forEach((b) => b.addEventListener('click', () => { if (b.classList.contains('is-on')) return; edition = b.dataset.ed; loadBriefing(); }));
+  }
   renderToday(data || {});
   if (data?.building) setTimeout(loadBriefing, 30000);
 }
 
-function heardSet() { return new Set(store.get(`heard.${briefing?.date}`, [])); }
+const bkey = () => (briefing ? `${briefing.date}${briefing.edition === 'pm' ? '-pm' : ''}` : '');
+function heardSet() { return new Set(store.get(`heard.${bkey()}`, [])); }
 function markHeard(id) {
-  if (!briefing) return; const h = heardSet(); h.add(id); store.set(`heard.${briefing.date}`, [...h]);
+  if (!briefing) return; const h = heardSet(); h.add(id); store.set(`heard.${bkey()}`, [...h]);
   updateDriveProgress(); renderBubbles();
 }
-const readSet = () => new Set(store.get(`read.${briefing?.date}`, []));
-function markRead(id) { if (!briefing) return; const r = readSet(); r.add(id); store.set(`read.${briefing.date}`, [...r]); renderBubbles(); }
+const readSet = () => new Set(store.get(`read.${bkey()}`, []));
+function markRead(id) { if (!briefing) return; const r = readSet(); r.add(id); store.set(`read.${bkey()}`, [...r]); renderBubbles(); }
 
 function renderToday(data) {
   setTimeout(() => { if (document.querySelector('#view-words.is-active')) renderGames(); }, 0);
@@ -384,8 +394,8 @@ function buildQueue() {
   if (!briefing) return [];
   const b = briefing;
   const label = (id) => {
-    if (id === 'intro') return { title: 'Good morning', kicker: 'Cold open with Maya' };
-    if (id === 'drive') return { title: b.weekend ? 'Weekend weather' : 'Your drive', kicker: b.weekend ? 'Weather with Maya' : 'Weather and roads with Maya' };
+    if (id === 'intro') return { title: b.edition === 'pm' ? 'Welcome back' : 'Good morning', kicker: 'Cold open with Maya' };
+    if (id === 'drive') return { title: b.edition === 'pm' ? 'Your drive home' : b.weekend ? 'Weekend weather' : 'Your drive', kicker: b.weekend ? 'Weather with Maya' : 'Weather and roads with Maya' };
     if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
     if (id === 'trivia') return { title: 'Trivia', kicker: 'News quiz with Theo' };
     if (id === 'scoreboard') return { title: 'Houston scoreboard', kicker: 'Scores with Theo' };
@@ -485,7 +495,7 @@ audio.addEventListener('timeupdate', () => {
   const d = segEnd - segStart;
   $('#playerBar').style.width = d > 0 ? `${Math.min(100, ((t - segStart) / d) * 100)}%` : '0';
   if (queueKind === 'briefing' && briefing && Math.round(t) % 5 === 0) {
-    store.set('progress', { date: briefing.date, index: qIndex, time: t - (fullMode ? queue[qIndex].start : 0), abs: t });
+    store.set('progress', { date: bkey(), index: qIndex, time: t - (fullMode ? queue[qIndex].start : 0), abs: t });
     updateDriveProgress();
   }
   // The car's progress bar shows this story, not the whole half hour.
@@ -498,7 +508,7 @@ audio.addEventListener('timeupdate', () => {
 function updateDriveProgress() {
   const p = store.get('progress', null);
   const total = briefing?.full?.seconds;
-  $('#driveFill').style.width = p && briefing && p.date === briefing.date && total ? `${Math.min(100, ((p.abs || 0) / total) * 100)}%` : '0';
+  $('#driveFill').style.width = p && briefing && p.date === bkey() && total ? `${Math.min(100, ((p.abs || 0) / total) * 100)}%` : '0';
 }
 
 // What CarPlay, the lock screen and Bluetooth show: the story, its section and
@@ -593,7 +603,7 @@ function renderRoute(t, label) {
       <circle cx="10" cy="22" r="6" class="route-home"/>
       <path d="M306 8a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8z" class="route-pin"/>
     </svg>
-    <div class="route-labels"><span>Home</span><strong>${t.minutes} min</strong><span>Main St</span></div>
+    <div class="route-labels"><span>${t.home ? 'Main St' : 'Home'}</span><strong>${t.minutes} min</strong><span>${t.home ? 'Home' : 'Main St'}</span></div>
     <p class="route-note">${label}: ${word}${t.arrive ? `, there by ${t.arrive}` : ''}${inc ? `. ${cap(inc.kind)}${inc.road ? ` on ${inc.road}` : ''}` : ''}</p>`;
   $('#driveRoute').hidden = false;
 }
@@ -604,14 +614,15 @@ function renderRoute(t, label) {
 function houstonNow() { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(new Date()); return { day: p.find((x) => x.type === 'weekday').value, hour: Number(p.find((x) => x.type === 'hour').value) % 24 }; }
 async function loadTraffic() {
   const { day, hour } = houstonNow();
-  const show = !['Sat', 'Sun'].includes(day) && hour >= 4 && hour < 10;
+  const homeWay = hour >= 13 && hour < 20;
+  const show = !['Sat', 'Sun'].includes(day) && ((hour >= 4 && hour < 10) || homeWay);
   const el = $('#driveTraffic'), car = $('#carTraffic');
   if (!show) { el.hidden = true; car.hidden = true; return; }
-  const d = await api('/api/commute', { quiet: true }).catch(() => null);
+  const d = await api(`/api/commute${homeWay ? '?dir=home' : ''}`, { quiet: true }).catch(() => null);
   const t = d?.ok ? d.trip : null;
   if (!t) { el.hidden = true; car.hidden = true; return; }
   const inc = t.incidents?.[0];
-  const text = `Right now: ${t.minutes} min to work, ${t.delayMinutes >= 3 ? `${t.delayMinutes} min slower than usual` : 'normal traffic'}${inc ? `. ${inc.kind[0].toUpperCase()}${inc.kind.slice(1)}${inc.road ? ` on ${inc.road}` : ''}` : ''}`;
+  const text = `Right now: ${t.minutes} min ${t.home ? 'home' : 'to work'}, ${t.delayMinutes >= 3 ? `${t.delayMinutes} min slower than usual` : 'normal traffic'}${inc ? `. ${inc.kind[0].toUpperCase()}${inc.kind.slice(1)}${inc.road ? ` on ${inc.road}` : ''}` : ''}`;
   el.textContent = text; car.textContent = text;
   el.classList.toggle('slow', t.delayMinutes >= 8 || Boolean(inc && inc.severity >= 3));
   car.classList.toggle('slow', el.classList.contains('slow'));
@@ -679,13 +690,13 @@ $('#startOver').addEventListener('click', () => { store.set('progress', null); s
 // Pick up where she stopped: same day's show, at least 20 seconds in.
 function resumable() {
   const p = store.get('progress', null);
-  return p && briefing && p.date === briefing.date && (p.abs || 0) > 20 ? p : null;
+  return p && briefing && p.date === bkey() && (p.abs || 0) > 20 ? p : null;
 }
 function renderDriveCard() {
   if (!briefing) return;
   const p = resumable();
   const total = briefing.totalSeconds || briefing.full?.seconds || 0;
-  $('#playDriveLabel').textContent = p ? 'Pick up where you left off' : (briefing.weekend ? 'Your weekend show' : 'Your drive');
+  $('#playDriveLabel').textContent = p ? 'Pick up where you left off' : (briefing.edition === 'pm' ? 'Your drive home' : briefing.weekend ? 'Your weekend show' : 'Your drive');
   if (p && total) $('#playDriveMeta').textContent = `${mins(p.abs)} of ${mins(total)} min in, ${mins(total - p.abs)} min to go`;
   $('#startOver').hidden = !p;
   const d = briefing.drive;
@@ -694,9 +705,9 @@ function renderDriveCard() {
   if (wx?.drive) {
     $('#driveWxIcon').innerHTML = wxIcon(wx.drive.sky);
     $('#driveTemp').textContent = `${wx.drive.temp}°`;
-    $('#driveWx').textContent = `${cap(wx.drive.sky)} at 6:30, high ${wx.high}°, ${wx.rainChance}% chance of rain`;
+    $('#driveWx').textContent = briefing.edition === 'pm' ? `${cap(wx.drive.sky)} at ${d.leave || 'drive time'}${wx.evening ? `, ${wx.evening.temp}° later tonight` : ''}, ${wx.rainChance}% chance of rain today` : `${cap(wx.drive.sky)} at 6:30, high ${wx.high}°, ${wx.rainChance}% chance of rain`;
   } else { $('#driveWxIcon').innerHTML = wxIcon(''); $('#driveTemp').textContent = ''; $('#driveWx').textContent = d?.line || ''; }
-  if (!briefing.weekend && d?.trip) renderRoute(d.trip, 'Expected at 6:30');
+  if (!briefing.weekend && d?.trip) renderRoute(d.trip, briefing.edition === 'pm' ? `Leaving at ${d.leave || 'drive time'}` : 'Expected at 6:30');
   $('#driveAlert').textContent = d?.alerts?.length ? d.alerts.map((a) => a.event).join(', ') : '';
   $('#driveAlert').hidden = !d?.alerts?.length;
 }
@@ -814,7 +825,7 @@ function strengthDots(box = 0) { return `<span class="dots-strength" aria-label=
 /* ---------------- play: riddle, trivia, mystery ---------------- */
 function renderGames() {
   const g = briefing?.games || {};
-  const date = briefing?.date || '';
+  const date = bkey();
   const box = $('#games');
   if (!briefing) { box.innerHTML = ''; return; }
   const out = [];
@@ -921,7 +932,14 @@ $('#quizBtn').addEventListener('click', () => { quizScore = 0; quizN = 0; quizQu
 
 /* ---------------- settings ---------------- */
 const WEEKEND = [['light', 'Light, 10 stories'], ['full', 'Same as weekdays'], ['off', 'Off']];
+const LEAVE = ['15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30'];
+const fmtLeave = (t) => { const [h, m] = t.split(':').map(Number); return `${h - 12}:${String(m).padStart(2, '0')}`; };
 function renderSettings() {
+  const lv = store.get('homeTime', '17:00');
+  $('#leaveSeg').innerHTML = LEAVE.map((t) => `<button type="button" class="${lv === t ? 'is-on' : ''}" data-v="${t}">${fmtLeave(t)}</button>`).join('');
+  $$('#leaveSeg button').forEach((b) => b.addEventListener('click', () => { store.set('homeTime', b.dataset.v); renderSettings(); savePrefs({ homeTime: b.dataset.v }); }));
+  const pmOn = store.get('pmShow', true);
+  $('#pmShow').checked = pmOn;
   const wk = store.get('weekend', 'light');
   $('#weekendSeg').innerHTML = WEEKEND.map(([v, l]) => `<button type="button" class="${wk === v ? 'is-on' : ''}" data-v="${v}">${l}</button>`).join('');
   $$('#weekendSeg button').forEach((b) => b.addEventListener('click', () => { store.set('weekend', b.dataset.v); renderSettings(); savePrefs({ weekend: b.dataset.v }); }));
@@ -952,7 +970,7 @@ async function savePrefs(patch) {
   } catch { toast('That setting didn’t save. Try again.'); }
 }
 async function loadPrefs() {
-  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); renderSettings(); } } catch {}
+  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); store.set('homeTime', d.prefs.homeTime || '17:00'); store.set('pmShow', d.prefs.pmShow !== false); renderSettings(); } } catch {}
 }
 $('#lockBtn').addEventListener('click', () => { if (store.get('key', '')) { store.set('key', ''); renderSettings(); toast('Locked'); } else askPasscode(); });
 $('#mixReset').addEventListener('click', async () => { store.set('interests', { scores: {}, day: dayNum() }); renderSettings(); const d = await api('/api/prefs', { method: 'POST', json: { resetInterests: true } }); if (d.ok) toast('Your mix is back to even'); });
@@ -989,6 +1007,7 @@ $('#alertsBtn').addEventListener('click', async () => {
   renderAlerts();
 });
 $('#alertsTest').addEventListener('click', async () => { const d = await api('/api/push', { method: 'POST', json: { test: true } }); toast(d.ok && d.sent ? 'Test sent' : 'The test didn’t send. Turn alerts off and on again.'); });
+$('#pmShow').addEventListener('change', (e) => { store.set('pmShow', e.target.checked); savePrefs({ pmShow: e.target.checked }); });
 $('#autoOffline').addEventListener('change', (e) => store.set('autoOffline', e.target.checked));
 $('#downloadNow').addEventListener('click', () => cacheAudio(true));
 async function buildNow(btn) {

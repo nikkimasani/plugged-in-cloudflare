@@ -433,3 +433,5 @@ body.car-on{overflow:hidden}
 .words-head{margin-top:6px;align-items:flex-end}
 .words-head .hint{margin:2px 0 0}
 .game .btn + .hint,.game-a + .hint{margin-top:12px}
+
+.edition-seg{margin:0 0 12px}

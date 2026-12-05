@@ -49,6 +49,7 @@
     <div class="featured" id="featured" aria-label="Top stories"></div>
     <div class="dots" id="featuredDots" aria-hidden="true"></div>
 
+    <div class="seg edition-seg" id="editionSeg" hidden role="group" aria-label="Which show"></div>
     <section class="drive" id="drive" aria-label="Your drive">
       <div class="drive-top">
         <button class="drive-play" id="playDrive" type="button" disabled aria-label="Play today’s show">
@@ -134,6 +135,12 @@
       <p class="hint">With CarPlay, the car screen shows each story’s title, section and photo, and the steering-wheel buttons skip stories. For a full CarPlay app, follow your private show in Apple Podcasts: each morning’s episode downloads by itself, with every story as a chapter you can pick on the car screen. You can also say “Hey Siri, play Plugged In.” In the app, the car button on the player opens big controls for a phone mount.</p>
       <button class="btn" id="podcastBtn" type="button">Add to Apple Podcasts</button>
       <button class="btn btn-ghost" id="podcastCopy" type="button">Copy feed link</button>
+    </div>
+    <div class="setting">
+      <h3>Drive home</h3>
+      <p class="hint">On weekdays a shorter drive-home show is ready about an hour before you leave: what happened since the morning, tonight’s Houston games, a quick trivia round, and live traffic and weather for the drive home (refreshed about 15 minutes before you leave). If traffic home is bad, Morning alerts let you know. When do you usually leave?</p>
+      <div class="seg" id="leaveSeg"></div>
+      <label class="toggle"><input type="checkbox" id="pmShow"> <span>Make a drive-home show</span></label>
     </div>
     <div class="setting">
       <h3>Weekend show</h3>
