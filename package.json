@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",
+    "@vercel/functions": "^3.12.1",
     "web-push": "^3.6.7"
   }
 }
