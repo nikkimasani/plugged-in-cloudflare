@@ -476,3 +476,25 @@ body.car-on{overflow:hidden}
 .wp-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
 .wp-hint{margin:0;font-size:14px;color:var(--ink-2)}
 @media (max-width:360px){.wp-row{grid-template-columns:repeat(5,46px)}.wp-cell{height:46px;font-size:21px}}
+
+/* morning spark */
+.spark{margin:8px 0 18px}
+.spk-row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;margin:0 -20px;padding:4px 20px 8px;scrollbar-width:none}
+.spk-row::-webkit-scrollbar{display:none}
+.spk{flex:none;width:min(82%,340px);scroll-snap-align:start;border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.spk-k{font-size:12.5px;font-weight:700;opacity:.75}
+.spk h3{margin:0;font-size:19px;line-height:1.25;font-weight:800;letter-spacing:-.01em}
+.spk p{margin:0;font-size:15px;line-height:1.5}
+.spk-note{font-size:13px!important;opacity:.75}
+.spk-quote{background:#2B1E4A;color:#F1EBFF}
+.spk-quote blockquote{margin:2px 0 0;font:500 21px/1.35 var(--read);text-wrap:pretty}
+.spk-quote blockquote::before{content:'“';display:block;font-size:44px;line-height:.6;color:#B69CFF}
+.spk-by{font-weight:700;font-size:14px!important}
+.spk-fact{background:#0F3B3A;color:#E3FAF6}
+.spk-poem{background:#1B2433;color:#EEF2F8}
+.spk-lines{display:flex;flex-direction:column;gap:2px;font:400 17px/1.45 var(--read);font-style:italic;margin:2px 0}
+.spk-book{background:#3A2414;color:#FFF1E6}
+.spk-bookhead{display:flex;gap:12px;align-items:center}
+.spk-cover{flex:none;width:54px;height:78px;border-radius:4px 8px 8px 4px;background:linear-gradient(90deg,#1B110A 0 6px,#E7743A 6px);box-shadow:0 4px 12px rgba(0,0,0,.35);padding:6px 5px 6px 10px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.spk-cover b{font-size:8.5px;line-height:1.15;color:#fff;font-weight:800}
+.spk-cover i{font-size:7px;color:rgba(255,255,255,.85);font-style:normal}

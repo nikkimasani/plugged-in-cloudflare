@@ -218,6 +218,8 @@ function renderToday(data) {
   updateDriveProgress();
   renderDriveCard();
 
+  $('#sparkWrap').innerHTML = sparkHTML(b.games?.spark);
+
   // More for you.
   const rest = stories.slice(3);
   $('#moreHead').hidden = !rest.length;
@@ -268,6 +270,20 @@ function rowHTML(s, { removable = false } = {}) {
       </span>
     </div>
   </article>`;
+}
+
+function sparkHTML(sp) {
+  if (!sp) return '';
+  const hasAudio = (briefing?.full?.chapters || []).some((c) => c.id === 'spark');
+  const cards = [];
+  if (sp.quote) cards.push(`<article class="spk spk-quote"><span class="spk-k">Quote of the day</span><blockquote>${esc(sp.quote.text)}</blockquote><p class="spk-by">${esc(sp.quote.by)}</p>${sp.quote.context ? `<p class="spk-note">${esc(sp.quote.context)}</p>` : ''}</article>`);
+  if (sp.fact) cards.push(`<article class="spk spk-fact"><span class="spk-k">Fun fact</span><h3>${esc(sp.fact.title)}</h3><p>${esc(sp.fact.text)}</p></article>`);
+  if (sp.poem) cards.push(`<article class="spk spk-poem"><span class="spk-k">Today’s poem${sp.poem.form ? `, ${esc(sp.poem.form.toLowerCase())}` : ''}</span>${sp.poem.title ? `<h3>${esc(sp.poem.title)}</h3>` : ''}<div class="spk-lines">${sp.poem.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</div><p class="spk-note">Written for today’s show</p></article>`);
+  if (sp.book) cards.push(`<article class="spk spk-book"><span class="spk-k">Book pick</span><div class="spk-bookhead"><div class="spk-cover" aria-hidden="true"><b>${esc(sp.book.title)}</b><i>${esc(sp.book.author)}</i></div><div><h3>${esc(sp.book.title)}</h3><p class="spk-by">${esc(sp.book.author)}${sp.book.year ? `, ${esc(sp.book.year)}` : ''}</p></div></div><p>${esc(sp.book.review)}</p>${sp.book.takeaway ? `<p class="spk-note">${esc(sp.book.takeaway)}</p>` : ''}</article>`);
+  return `<section class="spark" aria-labelledby="sparkTitle">
+    <div class="section-row"><h2 class="h2" id="sparkTitle">Start your day</h2>${hasAudio ? `<button class="mini" type="button" data-listen="spark" aria-label="Hear the morning spark">${playSvg}</button>` : ''}</div>
+    <div class="spk-row">${cards.join('')}</div>
+  </section>`;
 }
 
 function lightningHTML(l) {
@@ -408,6 +424,7 @@ function buildQueue() {
     if (id === 'drive') return { title: b.edition === 'pm' ? 'Your drive home' : b.weekend ? 'Weekend weather' : 'Your drive', kicker: b.weekend ? 'Weather with Maya' : 'Weather and roads with Maya' };
     if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
     if (id === 'trivia') return { title: 'Trivia', kicker: 'Trivia with Theo' };
+    if (id === 'spark') return { title: 'Morning spark', kicker: 'A quote, a fact, a poem and a book' };
     if (id === 'scoreboard') return { title: 'Houston scoreboard', kicker: 'Scores with Theo' };
     if (id === 'mystery') return { title: b.games?.mystery?.title || 'Mystery', kicker: b.games?.mystery?.type === 'case' ? `The case, day ${b.games.mystery.day} with Maya` : 'Two-minute mystery with Maya' };
     if (id === 'outro') return { title: 'Riddle answer and sign-off', kicker: 'Closing with Maya' };
