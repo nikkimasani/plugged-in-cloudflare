@@ -1,6 +1,6 @@
 // Plugged In service worker: app shell offline, and today's audio served from
 // the phone (with byte ranges, which iOS needs for <audio>).
-const SHELL = 'pi-shell-v21';
+const SHELL = 'pi-shell-v22';
 const AUDIO = 'pi-audio-v1';
 const SHELL_FILES = ['/', '/app.js', '/app.css', '/manifest.webmanifest', '/words5.json', '/icons/logo.svg', '/icons/icon-192.png', '/icons/icon-512.png', ...['top', 'politics', 'houston', 'tech', 'money', 'culture', 'sports', 'intro', 'drive', 'lightning', 'outro'].map((a) => `/icons/art/${a}.jpg`)];
 

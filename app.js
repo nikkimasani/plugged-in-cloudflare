@@ -220,6 +220,11 @@ function renderToday(data) {
 
   renderReddit();
   $('#sparkWrap').innerHTML = happyHourHTML(b.edition === 'pm' ? b.games?.happyHour : null) + sparkHTML(b.games?.spark);
+  // Even cards: each is the same height; long ones fade out and open on tap.
+  $$('#sparkWrap .spk').forEach((c) => {
+    if (c.scrollHeight > c.clientHeight + 4) { c.classList.add('long'); c.insertAdjacentHTML('beforeend', '<span class="spk-fade">Tap to read more</span>'); }
+    c.addEventListener('click', () => { if (!c.querySelector('.spk-fade')) return; const open = c.classList.toggle('open'); c.querySelector('.spk-fade').textContent = open ? 'Show less' : 'Tap to read more'; });
+  });
 
   // More for you.
   const rest = stories.slice(3);
