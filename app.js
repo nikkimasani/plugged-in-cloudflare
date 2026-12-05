@@ -102,6 +102,7 @@ function showView(name) {
   if (name !== 'settings') store.set('view', name);
   window.scrollTo(0, 0);
   if (name === 'live') loadLive();
+  if (name === 'today') fitSpark();
   if (name === 'words') renderWords();
   if (name === 'saved') renderSaved();
 }
@@ -221,10 +222,7 @@ function renderToday(data) {
   renderReddit();
   $('#sparkWrap').innerHTML = happyHourHTML(b.edition === 'pm' ? b.games?.happyHour : null) + sparkHTML(b.games?.spark);
   // Even cards: each is the same height; long ones fade out and open on tap.
-  $$('#sparkWrap .spk').forEach((c) => {
-    if (c.scrollHeight > c.clientHeight + 4) { c.classList.add('long'); c.insertAdjacentHTML('beforeend', '<span class="spk-fade">Tap to read more</span>'); }
-    c.addEventListener('click', () => { if (!c.querySelector('.spk-fade')) return; const open = c.classList.toggle('open'); c.querySelector('.spk-fade').textContent = open ? 'Show less' : 'Tap to read more'; });
-  });
+  fitSpark();
 
   // More for you.
   const rest = stories.slice(3);
@@ -293,6 +291,23 @@ function happyHourHTML(h) {
     <a class="link-btn" href="https://www.google.com/maps/search/${encodeURIComponent(`${h.name} Houston`)}" target="_blank" rel="noopener">Open in Maps</a></section>`;
 }
 
+function fitSpark() {
+  const run = () => $$('#sparkWrap .spk').forEach((c) => {
+    if (c.dataset.fit || !c.clientHeight) return;
+    c.dataset.fit = '1';
+    const inner = c.querySelector('.spk-in');
+    const cs = getComputedStyle(c);
+    const room = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (inner && inner.scrollHeight > room + 1) {
+      c.classList.add('long');
+      c.insertAdjacentHTML('beforeend', '<span class="spk-fade">Tap to read more</span>');
+      c.addEventListener('click', () => { const open = c.classList.toggle('open'); c.querySelector('.spk-fade').textContent = open ? 'Show less' : 'Tap to read more'; });
+    }
+  });
+  requestAnimationFrame(run); setTimeout(run, 400);
+  if (document.fonts?.ready) document.fonts.ready.then(run);
+}
+
 function sparkHTML(sp) {
   if (!sp) return '';
   const hasAudio = (briefing?.full?.chapters || []).some((c) => c.id === 'spark');
@@ -301,6 +316,7 @@ function sparkHTML(sp) {
   if (sp.fact) cards.push(`<article class="spk spk-fact"><span class="spk-k">Fun fact</span><h3>${esc(sp.fact.title)}</h3><p>${esc(sp.fact.text)}</p></article>`);
   if (sp.poem) cards.push(`<article class="spk spk-poem"><span class="spk-k">Today’s poem${sp.poem.form ? `, ${esc(sp.poem.form.toLowerCase())}` : ''}</span>${sp.poem.title ? `<h3>${esc(sp.poem.title)}</h3>` : ''}<div class="spk-lines">${sp.poem.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</div><p class="spk-note">Written for today’s show</p></article>`);
   if (sp.book) cards.push(`<article class="spk spk-book"><span class="spk-k">${sp.book.owned ? 'From your Book Nook' : 'Book pick'}</span><div class="spk-bookhead"><div class="spk-cover" aria-hidden="true"><b>${esc(sp.book.title)}</b><i>${esc(sp.book.author)}</i></div><div><h3>${esc(sp.book.title)}</h3><p class="spk-by">${esc(sp.book.author)}${sp.book.year ? `, ${esc(sp.book.year)}` : ''}</p></div></div>${sp.book.why ? `<p class="spk-why">${esc(sp.book.why)}</p>` : ''}<p>${esc(sp.book.review)}</p>${sp.book.takeaway ? `<p class="spk-note">${esc(sp.book.takeaway)}</p>` : ''}</article>`);
+  cards.forEach((c, i) => { cards[i] = c.replace(/^(<article class="[^"]+">)([\s\S]*)(<\/article>)$/, '$1<div class="spk-in">$2</div>$3'); });
   return `<section class="spark" aria-labelledby="sparkTitle">
     <div class="section-row"><h2 class="h2" id="sparkTitle">Start your day</h2>${hasAudio ? `<button class="mini" type="button" data-listen="spark" aria-label="Hear the morning spark">${playSvg}</button>` : ''}</div>
     <div class="spk-row">${cards.join('')}</div>
@@ -879,14 +895,14 @@ function renderGames() {
   const box = $('#games');
   if (!briefing) { box.innerHTML = ''; return; }
   const out = [];
-  if (g.poll) {
-    const pick = store.get(`poll.${g.poll.q}`, null);
-    const opt = (k) => `<button type="button" class="poll-opt ${pick === k ? 'on' : ''}" data-poll="${k}" ${pick ? 'disabled' : ''}>${esc(g.poll[k])}${pick && g.poll.mayaPick === k ? '<small>Maya’s pick</small>' : ''}</button>`;
-    out.push(`<article class="game game-poll">
-      <div class="game-head"><h3>This or that</h3></div>
-      <p class="game-q">${esc(g.poll.q)}</p>
-      <div class="poll-row">${opt('a')}<span class="poll-or">or</span>${opt('b')}</div>
-      ${pick ? `<p class="hint">${pick === g.poll.mayaPick ? 'Same as Maya.' : 'Maya went the other way.'} ${esc(g.poll.why)}</p>` : '<p class="hint">Maya asks it at the end of the show.</p>'}
+  if (g.truths) {
+    const pick = store.get(`truths.${g.truths.topic}`, null);
+    out.push(`<article class="game game-truths">
+      <div class="game-head"><h3>Two truths and a lie</h3></div>
+      <p class="game-q">${esc(g.truths.topic)}</p>
+      <p class="hint">${pick == null ? 'Tap the one you think is the lie.' : pick === g.truths.lie ? 'You caught it.' : 'Fooled you.'}</p>
+      <div class="tt-list">${g.truths.statements.map((t, i) => `<button type="button" class="tt-opt ${pick != null && i === g.truths.lie ? 'lie' : ''} ${pick != null && i !== g.truths.lie ? 'true' : ''} ${pick === i ? 'picked' : ''}" data-tt="${i}" ${pick != null ? 'disabled' : ''}><span>${esc(t)}</span>${pick != null ? `<small>${i === g.truths.lie ? 'Lie' : 'True'}</small>` : ''}</button>`).join('')}</div>
+      ${pick != null && g.truths.explain ? `<p class="tt-why">${esc(g.truths.explain)}</p>` : ''}
     </article>`);
   }
   if (g.joke) {
@@ -894,7 +910,7 @@ function renderGames() {
     out.push(`<article class="game game-joke">
       <div class="game-head"><h3>Joke of the day</h3><button class="mini-listen" type="button" data-listen="intro" aria-label="Hear Maya tell it">${playSvg}</button></div>
       <p class="game-q">${esc(g.joke.setup)}</p>
-      ${shown ? `<p class="game-a">${esc(g.joke.punchline)}</p>` : '<button class="btn" type="button" id="jokeShow">Punchline</button>'}
+      ${shown ? `<p class="game-a">${esc(g.joke.punchline)}</p>` : ''}<button class="btn" type="button" id="jokeShow">${shown ? 'Hide punchline' : 'Reveal punchline'}</button>
       ${g.joke.source ? `<p class="hint">From the ${esc(g.joke.source)}</p>` : ''}
     </article>`);
   }
@@ -903,7 +919,7 @@ function renderGames() {
     out.push(`<article class="game game-riddle">
       <div class="game-head"><h3>Today’s riddle</h3><button class="mini-listen" type="button" data-listen="intro" aria-label="Hear it in the show">${playSvg}</button></div>
       <p class="game-q">${esc(g.riddle.q)}</p>
-      ${shown ? `<p class="game-a">${esc(g.riddle.a)}</p>` : '<button class="btn" type="button" id="riddleShow">Show the answer</button>'}
+      ${shown ? `<p class="game-a">${esc(g.riddle.a)}</p>` : ''}<button class="btn" type="button" id="riddleShow">${shown ? 'Hide the answer' : 'Reveal the answer'}</button>
       <p class="hint">Maya asks it at the top of the show and answers it at the end.</p>
     </article>`);
   }
@@ -924,13 +940,13 @@ function renderGames() {
   if (g.mystery) out.push(mysteryCard(g.mystery, date));
   box.innerHTML = out.join('');
 
-  $$('[data-poll]').forEach((b) => b.addEventListener('click', () => { store.set(`poll.${briefing.games.poll.q}`, b.dataset.poll); renderGames(); }));
+  $$('[data-tt]').forEach((b) => b.addEventListener('click', () => { store.set(`truths.${briefing.games.truths.topic}`, Number(b.dataset.tt)); renderGames(); }));
   $$('[data-wk]').forEach((b) => b.addEventListener('click', () => wordKey(b.dataset.wk)));
   $('#wpHint')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.hint = true; store.set(`word.${w.answer}`, st); renderGames(); });
   $('#wpGiveUp')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.done = true; store.set(`word.${w.answer}`, st); renderGames(); });
   if (briefing?.games?.word) loadWords();
-  $('#jokeShow')?.addEventListener('click', () => { store.set(`joke.${date}`, true); renderGames(); });
-  $('#riddleShow')?.addEventListener('click', () => { store.set(`riddle.${date}`, true); renderGames(); });
+  $('#jokeShow')?.addEventListener('click', () => { store.set(`joke.${date}`, !store.get(`joke.${date}`, false)); renderGames(); });
+  $('#riddleShow')?.addEventListener('click', () => { store.set(`riddle.${date}`, !store.get(`riddle.${date}`, false)); renderGames(); });
   $$('.game-trivia .opt').forEach((b) => b.addEventListener('click', () => {
     const st = store.get(`trivia.${date}`, { i: 0, score: 0, done: false, picks: [] });
     const k = Number(b.dataset.k); st.picks[st.i] = k; if (k === g.trivia.questions[st.i].answer) st.score++;

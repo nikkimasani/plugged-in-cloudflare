@@ -481,8 +481,10 @@ body.car-on{overflow:hidden}
 .spark{margin:8px 0 18px}
 .spk-row{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;margin:0 -20px;padding:4px 20px 8px;scrollbar-width:none}
 .spk-row::-webkit-scrollbar{display:none}
-.spk{flex:none;width:min(82%,340px);height:340px;scroll-snap-align:start;border-radius:20px;padding:18px;display:flex;flex-direction:column;justify-content:center;gap:10px;position:relative;overflow:hidden;cursor:pointer}
-.spk.long{justify-content:flex-start;padding-bottom:40px}
+.spk{flex:none;width:min(82%,340px);height:340px;scroll-snap-align:start;border-radius:20px;padding:18px;display:flex;flex-direction:column;position:relative;overflow:hidden;cursor:pointer}
+.spk-in{margin:auto 0;display:flex;flex-direction:column;gap:10px}
+.spk.long .spk-in{margin:0}
+.spk.long{padding-bottom:40px}
 .spk.open{height:auto}
 .spk .spk-k{position:absolute;top:18px;left:18px}
 .spk{padding-top:46px}
@@ -531,3 +533,14 @@ body.car-on{overflow:hidden}
 .rd-meta{display:flex;gap:10px;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
 .spk-src{font-weight:500;font-style:italic;opacity:.85}
 .spk-why{font-weight:700;font-size:14.5px!important;color:#FFC79A}
+
+/* two truths and a lie */
+.game-truths{background:#1C2A4A;color:#EEF2FF}
+.game-truths .game-head h3,.game-truths .hint{color:#B8C2E0}
+.tt-list{display:grid;gap:8px;margin-top:8px}
+.tt-opt{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:2px solid #3A4A72;background:#24345A;color:#fff;border-radius:14px;padding:12px 14px;font:600 15px/1.4 var(--ui)}
+.tt-opt small{font-size:12px;font-weight:800;flex:none}
+.tt-opt.lie{border-color:#FF6B66;background:#3A1E24}.tt-opt.lie small{color:#FF6B66}
+.tt-opt.true{opacity:.75}.tt-opt.true small{color:#7DD3A8}
+.tt-opt.picked{box-shadow:0 0 0 2px #FFB224 inset}
+.tt-why{margin:10px 0 0;font-size:14px;line-height:1.45;color:#D9DEF0}
