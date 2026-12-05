@@ -172,6 +172,11 @@ mark.lw{background:linear-gradient(transparent 60%,var(--accent-soft) 60%);color
 .r-lead{font-size:calc(var(--r-size,19px) + 2px);line-height:1.45;font-weight:500;margin:0 0 18px}
 .r-text p{margin:0 0 16px;font-size:var(--r-size,19px);line-height:1.62}
 .reader.f-serif .r-text,.reader.f-serif .r-lead{font-family:var(--read)}
+.r-sum{border-left:3px solid var(--accent);padding:2px 0 2px 16px;margin:22px 0 26px}
+.r-sum h2{font-size:13px;font-weight:700;margin:0 0 8px;color:var(--r-muted)}
+.r-sum ul{margin:0;padding-left:1.1em}
+.r-sum li{margin:0 0 .6em;line-height:1.55}
+.r-sum li::marker{color:var(--accent)}
 .r-why{border-radius:16px;background:var(--r-surface);padding:14px 16px;margin:20px 0}
 .r-why b{display:block;font-size:13px;margin-bottom:4px;color:var(--r-muted)}
 .r-word{border:1.5px dashed var(--r-line);border-radius:16px;padding:14px 16px;margin:20px 0}

@@ -242,6 +242,7 @@ function openReader(s) {
     <p class="r-lead">${highlightWord(s.gist, w?.term)}</p>
     <button class="btn btn-ghost r-lost" type="button" id="lostBtn" aria-expanded="false">Lost me? Say it simpler</button>
     <div class="r-simple" id="rSimple" hidden>${esc(s.simpler || s.gist)}</div>
+    ${s.summary?.length ? `<section class="r-sum" aria-labelledby="sumTitle"><h2 id="sumTitle">The rundown</h2><ul>${s.summary.map((x) => `<li>${highlightWord(x, w?.term)}</li>`).join('')}</ul></section>` : ''}
     <div class="r-text">${String(s.full || '').split(/\n+/).filter(Boolean).map((p) => `<p>${highlightWord(p, w?.term)}</p>`).join('')}</div>
     ${s.whyItMatters ? `<div class="r-why"><b>Why it matters</b>${esc(s.whyItMatters)}</div>` : ''}
     ${w ? `<div class="r-word"><b>Level-up word</b><div class="t">${esc(w.term)}</div><p>${esc(w.definition)}</p></div>` : ''}
