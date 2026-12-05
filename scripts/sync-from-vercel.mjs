@@ -13,6 +13,7 @@ const protectedNames = new Set([
   '.github',
   '.cloudflare-pages',
   'CLOUDFLARE_MIGRATION.md',
+  'SYNC_POLICY.md',
   'functions',
   'node_modules',
   'scripts',
@@ -47,4 +48,4 @@ for (const entry of entries) {
   mirrored.push(entry.name);
 }
 
-console.log(`Mirrored shared WTM paths: ${mirrored.sort().join(', ')}`);
+console.log(`Mirrored shared Plugged In paths: ${mirrored.sort().join(', ')}`);
