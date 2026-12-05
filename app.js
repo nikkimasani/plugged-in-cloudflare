@@ -397,7 +397,7 @@ function buildQueue() {
     if (id === 'intro') return { title: b.edition === 'pm' ? 'Welcome back' : 'Good morning', kicker: 'Cold open with Maya' };
     if (id === 'drive') return { title: b.edition === 'pm' ? 'Your drive home' : b.weekend ? 'Weekend weather' : 'Your drive', kicker: b.weekend ? 'Weather with Maya' : 'Weather and roads with Maya' };
     if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
-    if (id === 'trivia') return { title: 'Trivia', kicker: 'News quiz with Theo' };
+    if (id === 'trivia') return { title: 'Trivia', kicker: 'Trivia with Theo' };
     if (id === 'scoreboard') return { title: 'Houston scoreboard', kicker: 'Scores with Theo' };
     if (id === 'mystery') return { title: b.games?.mystery?.title || (b.weekend ? 'Two-minute mystery' : 'The case'), kicker: b.weekend ? 'Two-minute mystery with Maya' : `The case, day ${b.games?.mystery?.day || ''} with Maya` };
     if (id === 'outro') return { title: 'Riddle answer and sign-off', kicker: 'Closing with Maya' };
@@ -849,7 +849,7 @@ function renderGames() {
         <div class="game-opts">${q.options.map((o, k) => `<button type="button" class="opt ${picked != null ? (k === q.answer ? 'right' : k === picked ? 'wrong' : '') : ''}" data-k="${k}" ${picked != null ? 'disabled' : ''}><span>${'ABCD'[k]}</span>${esc(o)}</button>`).join('')}</div>
         ${picked != null ? `<p class="game-why">${esc(q.why)}</p><button class="btn" type="button" id="triviaNext">${st.i === qs.length - 1 ? 'See my score' : 'Next question'}</button>` : ''}`;
     }
-    out.push(`<article class="game game-trivia"><div class="game-head"><h3>News trivia</h3><button class="mini-listen" type="button" data-listen="trivia" aria-label="Hear trivia in the show">${playSvg}</button></div>${inner}</article>`);
+    out.push(`<article class="game game-trivia"><div class="game-head"><h3>Trivia</h3><button class="mini-listen" type="button" data-listen="trivia" aria-label="Hear trivia in the show">${playSvg}</button></div>${inner}</article>`);
   }
   if (g.mystery) out.push(mysteryCard(g.mystery, date));
   box.innerHTML = out.join('');
