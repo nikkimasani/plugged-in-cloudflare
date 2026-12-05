@@ -17,6 +17,8 @@ Both are listed as cards in Nikki's Toolbox.
 - **Show format**: original theme music and chimes; two hosts, Maya (warm lead) and Theo (dry co-host), trading stories with handoffs; a cold open that says Nikki's name once; a **drive segment** (weather at 6:30 AM at her destination downtown from Open-Meteo, plus how the afternoon looks, National Weather Service alerts for Harris County, and an overnight road closure if one is clearly current); a Lightning Round of quick hits; and a level-up word game to sign off. Stories are narrated in full, with no spoken recap.
 - **Voices**: Fish Audio S3 Pro through Vercel AI Gateway. Laura voices Maya and Adrian voices Theo. If Fish fails, the show falls back to OpenAI voices so it still gets built.
 - **Grouped by section**: stories play in blocks (top news, Houston, politics, money, tech, pop culture, sports), and the first story of each block opens with a short spoken transition. The sign-off is told the real next show day (tomorrow, or Monday when weekend shows are off).
+- **Commute** (weekdays): with a TomTom key, the drive segment says how long the 6:30 drive downtown should take, whether that's normal, and any crash, closure or slowdown on her actual route. It's predicted at 2:15 AM, then refreshed with live data at 4:45 AM (the drive segment is re-voiced and the show re-joined). The drive card and car mode show live drive time from 4 to 10 AM. Home and work addresses are private env vars (`COMMUTE_FROM`, `COMMUTE_TO`); without `TOMTOM_KEY` the segment falls back to weather and road headlines.
+- **Morning alerts for the drive**: `/api/morning` runs every 20 minutes early each morning. Harris County weather warnings (flood, tornado, severe storm, freeze…) push once each. Between 5:30 and 6:20 AM on weekdays, a drive 8+ minutes slower than usual, or a serious incident on the route, pushes once with how much earlier to leave.
 - **Weekend edition**: Saturday and Sunday shows are lighter (10 stories, more pop culture, sports and things to do, weekend weather instead of the commute). Settings can make weekends the same as weekdays, or turn them off.
 - **Your mix**: opening, saving and finishing stories nudge a section up; skipping in the first third nudges it down. Scores fade 5% a day, sync to the server, and the overnight editor gives her favorite sections an extra story and keeps skipped ones to one strong story. Reset in Settings.
 - **Listen mode** made for the car: the whole show is one continuous MP3 with chapter markers, so it keeps playing with the screen locked, and works over CarPlay and Bluetooth. Steering-wheel *next* skips a story. *Previous* replays the current story, or goes back one if pressed in its first 4 seconds. Today's audio is saved on the phone so the drive doesn't depend on signal. **Pick up where you left off**: if she stops partway, the drive card resumes from that spot (with Start over).
@@ -67,6 +69,8 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `GET /api/briefing[?date=YYYY-MM-DD]` | open | Today's show (or the latest one) |
 | `POST /api/build` | passcode, one rebuild every 45 minutes | "Build now" in Settings |
 | `GET /api/build?mode=full\|topup` | `CRON_SECRET` | Nightly build and morning top-up (Vercel Cron); add `&manual=1` to ignore weekend rules |
+| `GET /api/commute` | passcode | Live drive time and incidents to work |
+| `GET /api/morning` | `CRON_SECRET` | Weather-warning and traffic alerts (cron) |
 | `GET /api/watchdog` | `CRON_SECRET` | 3:40 AM check; rebuilds and alerts if the show is missing |
 | `GET /api/live[?refresh=1]` | open (`refresh` needs the passcode) | Live feed |
 | `POST /api/speak` | passcode | Audio for a live-feed item (cached) |
@@ -87,6 +91,8 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 |---|---|
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob (set automatically when the store is connected) |
 | `CRON_SECRET` | Authenticates cron builds and the admin routes |
+| `TOMTOM_KEY` | TomTom routing, geocoding and traffic incidents (free tier) |
+| `COMMUTE_FROM`, `COMMUTE_TO` | Private start and destination of the weekday drive |
 | `APP_PASSCODE` | The passcode the app asks for once per phone (unset = no lock) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Web push for morning alerts |
 | `INBOX_KEY` | Shared with the Gmail Apps Script |
@@ -101,6 +107,16 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 3. Choose `setup` in the function menu and click Run, then approve Gmail access. It runs every night at 1 AM after that; `sendNow` sends immediately.
 
 To add a newsletter, add its sender to `SENDERS` in the script, and to `lib/inbox.js` so it gets the right section.
+
+## Setup still waiting on Nikki (needs her computer)
+
+In the Claude desktop app's built-in browser (Cmd/Ctrl+Shift+B):
+1. **Gmail newsletters**: Apps Script project "Plugged In newsletters" is created with `INBOX_KEY` saved. Click Run (setup) → Review permissions → Allow.
+2. **Vercel ↔ GitHub**: log in to Vercel; then Claude connects the project to `nikkimasani/plugged-in` for auto-deploys.
+3. **TomTom key**: finish the my.tomtom.com sign-up (enter the emailed code, set a password); then Claude creates the key and sets `TOMTOM_KEY`.
+4. **Spotify**: sign in to Spotify for Creators; then Claude submits `https://plugged-in-six.vercel.app/api/show` (verification code comes to Gmail).
+
+On the phone: enter the passcode in Settings, turn on Morning alerts, and Add to Apple Podcasts.
 
 ## Cost
 

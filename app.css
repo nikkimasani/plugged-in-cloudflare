@@ -286,3 +286,7 @@ body.car-on{overflow:hidden}
 }
 .pc-car svg{fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .pc-car circle{fill:currentColor;stroke:none}
+
+.drive-traffic{margin:-4px 0 8px;font-size:13.5px;font-weight:600;color:var(--ink)}
+.drive-traffic.slow,.car-traffic.slow{color:var(--accent)}
+.car-traffic{margin:18px 0 0;font-size:19px;font-weight:600;color:#CACBD2}

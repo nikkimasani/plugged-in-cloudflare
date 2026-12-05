@@ -505,6 +505,29 @@ if ('mediaSession' in navigator) {
   set('seekto', (e) => { if (e.seekTime != null) audio.currentTime = (fullMode && queueKind === 'briefing' ? queue[qIndex].start : 0) + e.seekTime; });
 }
 
+/* ---------------- live traffic to work ---------------- */
+// Weekday mornings (4 to 9 AM Houston time): live drive time on the drive card
+// and in car mode, refreshed every 3 minutes while the app is open.
+function houstonNow() { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(new Date()); return { day: p.find((x) => x.type === 'weekday').value, hour: Number(p.find((x) => x.type === 'hour').value) % 24 }; }
+async function loadTraffic() {
+  const { day, hour } = houstonNow();
+  const show = !['Sat', 'Sun'].includes(day) && hour >= 4 && hour < 10;
+  const el = $('#driveTraffic'), car = $('#carTraffic');
+  if (!show) { el.hidden = true; car.hidden = true; return; }
+  const d = await api('/api/commute', { quiet: true }).catch(() => null);
+  const t = d?.ok ? d.trip : null;
+  if (!t) { el.hidden = true; car.hidden = true; return; }
+  const inc = t.incidents?.[0];
+  const text = `Right now: ${t.minutes} min to work, ${t.delayMinutes >= 3 ? `${t.delayMinutes} min slower than usual` : 'normal traffic'}${inc ? `. ${inc.kind[0].toUpperCase()}${inc.kind.slice(1)}${inc.road ? ` on ${inc.road}` : ''}` : ''}`;
+  el.textContent = text; car.textContent = text;
+  el.classList.toggle('slow', t.delayMinutes >= 8 || Boolean(inc && inc.severity >= 3));
+  car.classList.toggle('slow', el.classList.contains('slow'));
+  el.hidden = false; car.hidden = false;
+}
+setTimeout(loadTraffic, 1500);
+setInterval(() => { if (document.visibilityState === 'visible') loadTraffic(); }, 3 * 60e3);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadTraffic(); });
+
 /* ---------------- car mode ---------------- */
 // Big targets for a phone in a dash mount: back, play, next. Nothing to read twice.
 function openCar() {

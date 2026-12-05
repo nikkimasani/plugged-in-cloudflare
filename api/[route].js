@@ -14,6 +14,8 @@ const routes = {
   podcast: () => import('../lib/handlers/podcast.js'),
   show: () => import('../lib/handlers/podcast.js'),
   newsletters: () => import('../lib/handlers/newsletters.js'),
+  commute: () => import('../lib/handlers/commute.js'),
+  morning: () => import('../lib/handlers/morning.js'),
 };
 
 export default async function handler(req, res) {
