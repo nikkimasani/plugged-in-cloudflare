@@ -36,6 +36,10 @@ const SENDERS = [
   'news@fanrecap.com',
   'thescene@substack.com',
   'dailyjokedrop@mx.robly.com',
+  'dailydigest@email.join1440.com',
+  'thetechbuzz@mail.beehiiv.com',
+  'bayareatimes@bayareatimes.com',
+  'post@substack.com',
 ];
 
 const LABEL = 'Plugged In';
