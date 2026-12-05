@@ -534,7 +534,7 @@ function buildQueue() {
     if (id === 'trivia') return { title: 'Trivia', kicker: 'Trivia with Theo' };
     if (id === 'spark') return { title: 'Morning spark', kicker: 'A quote, a fact, a poem and a book' };
     if (id === 'buzz') return { title: "What the internet's talking about", kicker: 'Trending online with Theo and Maya' };
-    if (id === 'scoreboard') return { title: 'Houston scoreboard', kicker: 'Scores with Theo' };
+    if (id === 'scoreboard') return { title: 'Scoreboard', kicker: 'Houston and around the leagues with Theo' };
     if (id === 'mystery') return { title: b.games?.mystery?.title || 'Mystery', kicker: b.games?.mystery?.type === 'case' ? `The case, day ${b.games.mystery.day} with Maya` : 'Two-minute mystery with Maya' };
     if (id === 'outro') return { title: 'Riddle answer and sign-off', kicker: 'Closing with Maya' };
     const idx = b.stories.findIndex((s) => s.id === id);
