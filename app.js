@@ -157,10 +157,22 @@ function markHeard(id) {
 const readSet = () => new Set(store.get(`read.${bkey()}`, []));
 function markRead(id) { if (!briefing) return; const r = readSet(); r.add(id); store.set(`read.${bkey()}`, [...r]); renderBubbles(); }
 
+function greeting(d = new Date()) {
+  const h = d.getHours();
+  return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+function tickClock() {
+  const d = new Date();
+  const dl = $('#dateline'); if (dl) dl.textContent = `${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  const t = $('#todayTitle'); if (t) t.textContent = greeting(d);
+}
+setInterval(tickClock, 30e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClock(); });
+
 function renderToday(data) {
   setTimeout(() => { if (document.querySelector('#view-words.is-active')) renderGames(); }, 0);
   const now = new Date();
-  $('#dateline').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  tickClock();
   const b = briefing;
   if (!b) {
     ['#featured', '#featuredDots', '#bubbles', '#stories', '#lightningWrap'].forEach((s) => { $(s).innerHTML = ''; });
@@ -276,25 +288,34 @@ function rowHTML(s, { removable = false } = {}) {
   </article>`;
 }
 
+const kfmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n || 0));
 function renderSocial() {
   const el = $('#socialWrap'); if (!el) return;
   const list = (live || store.get('liveCache', null))?.social || [];
-  const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n || 0));
-  el.innerHTML = list.length ? `<section class="social" aria-labelledby="socialTitle"><div class="section-row"><h2 class="h2" id="socialTitle">Trending on social</h2></div>
-    <div class="soc-list">${list.map((x) => `<article class="soc">
-      <span class="soc-topic">${esc(x.topic)}</span>${x.about ? `<p class="soc-about">${esc(x.about)}</p>` : ''}
-      <a class="soc-post" href="${esc(x.post.url)}" target="_blank" rel="noopener"><p>${esc(x.post.text)}</p><span class="soc-meta">${esc(x.post.author)}<span>${k(x.post.likes)} likes</span><span>${k(x.post.replies)} replies</span></span></a>
-      ${x.topReply ? `<div class="soc-reply"><span class="soc-label">Top reply</span><p>${esc(x.topReply.text)}</p><span class="soc-meta">${esc(x.topReply.author)}<span>${k(x.topReply.likes)} likes</span></span></div>` : ''}
-    </article>`).join('')}</div><p class="hint">From Bluesky's trending topics.</p></section>` : '';
+  el.innerHTML = list.length ? `<section class="trend" aria-labelledby="socialTitle"><div class="section-row"><h2 class="h2" id="socialTitle">On Bluesky</h2></div>
+    ${list.map((x) => `<article class="tr">
+      <h3 class="tr-topic">${esc(x.topic)}</h3>${x.about ? `<p class="tr-about">${esc(x.about)}</p>` : ''}
+      <a class="tr-post" href="${esc(x.post.url)}" target="_blank" rel="noopener"><p>${esc(x.post.text)}</p><span class="tr-meta"><b>${esc(x.post.author)}</b><span>${kfmt(x.post.likes)} likes</span></span></a>
+      ${x.topReply ? `<a class="tr-reply" href="${esc(x.topReply.url)}" target="_blank" rel="noopener"><span class="tr-label">Top reply</span><p>${esc(x.topReply.text)}</p><span class="tr-meta"><b>${esc(x.topReply.author)}</b><span>${kfmt(x.topReply.likes)} likes</span></span></a>` : ''}
+    </article>`).join('')}</section>` : '';
+}
+
+function renderBuzz() {
+  const el = $('#buzzWrap'); if (!el) return;
+  const z = briefing?.buzz; const ch = (briefing?.full?.chapters || []).find((c) => c.id === 'buzz');
+  if (!z || !ch) { el.innerHTML = ''; return; }
+  const secs = (z.parts || []).reduce((t, p) => t + (p.audio?.seconds || 0), 0);
+  el.innerHTML = `<button class="buzz-card" type="button" data-listen="buzz"><span class="buzz-play">${playSvg}</span><span><b>Hear the rundown</b><span>${esc((z.topics || []).slice(0, 3).join(', '))}${secs ? `. About ${Math.max(1, Math.round(secs / 60))} min with Theo and Maya` : ''}</span></span></button>`;
+  bindStoryHandles(el);
 }
 
 function renderReddit() {
-  renderSocial();
+  renderSocial(); renderBuzz();
   const el = $('#redditWrap'); if (!el) return;
   const list = (live || store.get('liveCache', null))?.reddit || [];
-  const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n || 0));
-  el.innerHTML = list.length ? `<section class="reddit" aria-labelledby="redditTitle"><div class="section-row"><h2 class="h2" id="redditTitle">Trending on Reddit</h2></div>
-    <ol class="reddit-list">${list.slice(0, 6).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}${p.score != null ? `<span>${k(p.score)} upvotes</span><span>${k(p.comments)} comments</span>` : ''}</span></a></li>`).join('')}</ol></section>` : '';
+  el.innerHTML = list.length ? `<section class="trend" aria-labelledby="redditTitle"><div class="section-row"><h2 class="h2" id="redditTitle">Reddit front page</h2></div>
+    <ol class="reddit-list">${list.slice(0, 8).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}${p.score != null ? `<span>${kfmt(p.score)} upvotes</span><span>${kfmt(p.comments)} comments</span>` : ''}</span></a></li>`).join('')}</ol></section>` : '';
+  const empty = $('#trendEmpty'); if (empty) empty.hidden = !!(list.length || ((live || store.get('liveCache', null))?.social || []).length);
 }
 
 function happyHourHTML(h) {
@@ -470,7 +491,7 @@ function buildQueue() {
   if (!briefing) return [];
   const b = briefing;
   const label = (id) => {
-    if (id === 'intro') return { title: b.edition === 'pm' ? 'Welcome back' : 'Good morning', kicker: 'Cold open with Maya' };
+    if (id === 'intro') return { title: 'Cold open', kicker: b.edition === 'pm' ? 'Maya opens the drive home' : 'Maya opens the morning show' };
     if (id === 'drive') return { title: b.edition === 'pm' ? 'Your drive home' : b.weekend ? 'Weekend weather' : 'Your drive', kicker: b.weekend ? 'Weather with Maya' : 'Weather and roads with Maya' };
     if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
     if (id === 'trivia') return { title: 'Trivia', kicker: 'Trivia with Theo' };

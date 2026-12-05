@@ -13,6 +13,7 @@ const routes = {
   push: () => import('../lib/handlers/push.js'),
   podcast: () => import('../lib/handlers/podcast.js'),
   show: () => import('../lib/handlers/podcast.js'),
+  alexa: () => import('../lib/handlers/podcast.js'),
   newsletters: () => import('../lib/handlers/newsletters.js'),
   commute: () => import('../lib/handlers/commute.js'),
   ticker: () => import('../lib/handlers/ticker.js'),
