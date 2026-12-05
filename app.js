@@ -402,6 +402,7 @@ function showSegment(i) {
   $('#playerKicker').textContent = queueKind === 'single' ? seg.kicker : `${seg.kicker}, ${i + 1} of ${queue.length}`;
   $('#playerTitle').textContent = seg.title;
   updateMediaSession(seg);
+  if (!$('#car').hidden) renderCar();
   $$('[data-listen]').forEach((btn) => btn.classList.toggle('playing', btn.dataset.listen === seg.storyId));
 }
 
@@ -465,9 +466,12 @@ audio.addEventListener('timeupdate', () => {
     store.set('progress', { date: briefing.date, index: qIndex, time: t - (fullMode ? queue[qIndex].start : 0), abs: t });
     updateDriveProgress();
   }
-  if ('mediaSession' in navigator && audio.duration && navigator.mediaSession.setPositionState) {
-    try { navigator.mediaSession.setPositionState({ duration: audio.duration, playbackRate: audio.playbackRate, position: Math.min(t, audio.duration) }); } catch {}
+  // The car's progress bar shows this story, not the whole half hour.
+  const chap = fullMode && queueKind === 'briefing' ? { start: segStart, len: segEnd - segStart } : { start: 0, len: audio.duration };
+  if ('mediaSession' in navigator && chap.len > 0 && navigator.mediaSession.setPositionState && Math.round(t * 2) % 2 === 0) {
+    try { navigator.mediaSession.setPositionState({ duration: chap.len, playbackRate: audio.playbackRate, position: Math.max(0, Math.min(t - chap.start, chap.len)) }); } catch {}
   }
+  if (!$('#car').hidden) updateCar(t, chap);
 });
 function updateDriveProgress() {
   const p = store.get('progress', null);
@@ -475,14 +479,18 @@ function updateDriveProgress() {
   $('#driveFill').style.width = p && briefing && p.date === briefing.date && total ? `${Math.min(100, ((p.abs || 0) / total) * 100)}%` : '0';
 }
 
+// What CarPlay, the lock screen and Bluetooth show: the story, its section and
+// host, where it sits in the show, and its photo (or the section's artwork).
 function updateMediaSession(seg) {
   if (!('mediaSession' in navigator)) return;
   const s = seg.storyId ? findStory(seg.storyId) : null;
+  const art = s ? `/icons/art/${s.cat || 'top'}.jpg` : `/icons/art/${['intro', 'drive', 'lightning', 'outro'].includes(seg.id) ? seg.id : 'intro'}.jpg`;
+  const n = queue.length;
   navigator.mediaSession.metadata = new MediaMetadata({
     title: seg.title,
-    artist: queueKind === 'single' ? 'Plugged In' : `Plugged In, ${seg.kicker}`,
-    album: briefing?.when || 'Plugged In',
-    artwork: [...(s?.image ? [{ src: s.image, sizes: '512x512' }] : []), { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    artist: queueKind === 'single' ? 'Plugged In' : `${seg.kicker}, ${qIndex + 1} of ${n}`,
+    album: queueKind === 'single' ? 'Plugged In' : `Plugged In, ${briefing?.when || ''}`,
+    artwork: [...(s?.image ? [{ src: s.image, sizes: '800x800' }] : []), { src: art, sizes: '600x600', type: 'image/jpeg' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }],
   });
 }
 if ('mediaSession' in navigator) {
@@ -494,8 +502,51 @@ if ('mediaSession' in navigator) {
   set('previoustrack', prev);
   set('seekbackward', (e) => { audio.currentTime = Math.max(0, audio.currentTime - (e.seekOffset || 15)); });
   set('seekforward', (e) => { audio.currentTime = Math.min(audio.duration || 1e9, audio.currentTime + (e.seekOffset || 15)); });
-  set('seekto', (e) => { if (e.seekTime != null) audio.currentTime = e.seekTime; });
+  set('seekto', (e) => { if (e.seekTime != null) audio.currentTime = (fullMode && queueKind === 'briefing' ? queue[qIndex].start : 0) + e.seekTime; });
 }
+
+/* ---------------- car mode ---------------- */
+// Big targets for a phone in a dash mount: back, play, next. Nothing to read twice.
+function openCar() {
+  if (!queue.length) { if (briefing) startBriefing(resumable()?.index || 0, resumable() ? Math.max(0, resumable().time - 3) : 0); else return; }
+  $('#car').hidden = false; document.body.classList.add('car-on');
+  renderCar(); try { navigator.wakeLock?.request('screen').then((l) => { openCar.lock = l; }).catch(() => {}); } catch {}
+}
+function closeCar() { $('#car').hidden = true; document.body.classList.remove('car-on'); try { openCar.lock?.release(); } catch {} }
+function renderCar() {
+  const seg = queue[qIndex]; if (!seg) return;
+  const s = seg.storyId ? findStory(seg.storyId) : null;
+  $('#carWhere').textContent = queueKind === 'single' ? seg.kicker : `${qIndex + 1} of ${queue.length}, ${seg.kicker}`;
+  $('#carTitle').textContent = seg.title;
+  $('#car').style.setProperty('--cat', s ? CAT_COLOR[s.cat] || 'var(--accent)' : 'var(--accent)');
+  $('#car').classList.toggle('is-playing', !audio.paused);
+}
+function updateCar(t, chap) {
+  $('#carBar').style.width = chap.len > 0 ? `${Math.min(100, ((t - chap.start) / chap.len) * 100)}%` : '0';
+  const total = briefing?.full?.seconds;
+  $('#carLeft').textContent = queueKind === 'briefing' && fullMode && total ? `${mins(total - t)} min left in the show` : '';
+}
+$('#pcCar').addEventListener('click', openCar);
+$('#carClose').addEventListener('click', closeCar);
+$('#carPlay').addEventListener('click', () => (audio.paused ? audio.play() : audio.pause()));
+$('#carPrev').addEventListener('click', prev);
+$('#carNext').addEventListener('click', next);
+$('#carBack15').addEventListener('click', () => { audio.currentTime = Math.max(0, audio.currentTime - 15); });
+audio.addEventListener('play', () => $('#car').classList.add('is-playing'));
+audio.addEventListener('pause', () => $('#car').classList.remove('is-playing'));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('#car').hidden) navigator.wakeLock?.request('screen').then((l) => { openCar.lock = l; }).catch(() => {}); });
+
+/* ---------------- podcast feed ---------------- */
+$('#podcastBtn').addEventListener('click', async () => {
+  const d = await api('/api/podcast?info=1');
+  if (!d.ok) return;
+  location.href = d.apple;
+});
+$('#podcastCopy').addEventListener('click', async () => {
+  const d = await api('/api/podcast?info=1');
+  if (!d.ok) return;
+  try { await navigator.clipboard.writeText(d.url); toast('Feed link copied'); } catch { prompt('Copy this feed link', d.url); }
+});
 
 $('#pcPlay').addEventListener('click', () => (audio.paused ? audio.play() : audio.pause()));
 $('#pcNext').addEventListener('click', next);

@@ -11,6 +11,7 @@ const routes = {
   health: () => import('../lib/handlers/health.js'),
   watchdog: () => import('../lib/handlers/watchdog.js'),
   push: () => import('../lib/handlers/push.js'),
+  podcast: () => import('../lib/handlers/podcast.js'),
   newsletters: () => import('../lib/handlers/newsletters.js'),
 };
 

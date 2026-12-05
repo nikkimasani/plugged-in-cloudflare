@@ -259,3 +259,30 @@ mark.lw{background:linear-gradient(transparent 60%,var(--accent-soft) 60%);color
 .lock input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .lock-msg{min-height:1.2em;color:var(--accent);font-size:13.5px;margin:8px 0 0}
 .lock-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+
+/* car mode: always dark, huge targets, nothing small to read */
+.car{position:fixed;inset:0;z-index:80;background:#000;color:#fff;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 18px) 24px calc(env(safe-area-inset-bottom) + 24px)}
+.car-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.car-where{font-size:17px;font-weight:600;color:var(--cat);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.car-close{border:0;background:#1C1C1F;color:#fff;font:inherit;font-size:17px;font-weight:600;border-radius:999px;padding:12px 20px;min-height:48px}
+.car-title{font-size:clamp(28px,7.5vw,44px);line-height:1.12;font-weight:700;margin:auto 0 22px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.car-progress{height:6px;border-radius:99px;background:#27282D;overflow:hidden}
+.car-bar{height:100%;width:0;background:var(--cat);transition:width .25s linear}
+.car-left{margin:10px 0 0;color:#8D909A;font-size:16px;min-height:1.3em}
+.car-controls{display:flex;justify-content:space-between;align-items:center;margin:26px 0 18px}
+.car-btn{width:96px;height:96px;border-radius:50%;border:0;background:#1C1C1F;color:#fff;display:grid;place-items:center}
+.car-btn svg{width:40px;height:40px;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.car-main{width:132px;height:132px;background:var(--accent)}
+.car-main svg{width:56px;height:56px;stroke:none}
+.car .i-pause{display:none}.car.is-playing .i-pause{display:block}.car.is-playing .i-play{display:none}
+.car-back15{border:0;background:none;color:#CACBD2;font:inherit;font-size:17px;font-weight:600;min-height:48px}
+.car-btn:focus-visible,.car-close:focus-visible,.car-back15:focus-visible{outline:3px solid #fff;outline-offset:3px}
+body.car-on{overflow:hidden}
+@media (orientation:landscape) and (max-height:520px){
+  .car{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr auto auto;column-gap:28px}
+  .car-top{grid-column:1/-1}.car-title{grid-column:1;margin:auto 0 16px;font-size:30px}
+  .car-progress,.car-left{grid-column:1}.car-controls{grid-column:2;grid-row:2/5;flex-direction:column;justify-content:center;gap:14px;margin:0}
+  .car-back15{grid-column:1}.car-btn{width:76px;height:76px}.car-main{width:100px;height:100px}
+}
+.pc-car svg{fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pc-car circle{fill:currentColor;stroke:none}

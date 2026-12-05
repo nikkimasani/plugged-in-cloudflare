@@ -19,6 +19,10 @@ Both are listed as cards in Nikki's Toolbox.
 - **Weekend edition**: Saturday and Sunday shows are lighter (10 stories, more pop culture, sports and things to do, weekend weather instead of the commute). Settings can make weekends the same as weekdays, or turn them off.
 - **Your mix**: opening, saving and finishing stories nudge a section up; skipping in the first third nudges it down. Scores fade 5% a day, sync to the server, and the overnight editor gives her favorite sections an extra story and keeps skipped ones to one strong story. Reset in Settings.
 - **Listen mode** made for the car: the whole show is one continuous MP3 with chapter markers, so it keeps playing with the screen locked, and works over CarPlay and Bluetooth. Steering-wheel *next* skips a story. *Previous* replays the current story, or goes back one if pressed in its first 4 seconds. Today's audio is saved on the phone so the drive doesn't depend on signal. **Pick up where you left off**: if she stops partway, the drive card resumes from that spot (with Start over).
+- **In the car**: three ways, all from the same show.
+  - *CarPlay Now Playing* (the web app): each story's title, section, host, "3 of 18", and its photo or section artwork; the progress bar covers the current story; steering-wheel next/previous skip stories.
+  - *Apple Podcasts* (the full CarPlay app): a private feed at `/api/podcast?k=…` (Settings → Listen in the car → Add to Apple Podcasts). Each day's episode downloads on its own, and the MP3 carries ID3 chapters (one per story, with its photo), so the car screen lists every story to tap. Works with Siri and offline.
+  - *Car mode* in the app: a black full-screen player with 96–132 px buttons for a phone mount, keeps the screen awake, landscape layout included.
 - **Read mode**: a photo-led home screen (section bubbles, a swipeable top-stories carousel, "More for you" rows). Each article has a quick summary, **The rundown** (4–6 detailed bullets, for reading only), "Lost me? Say it simpler", the full story, why it matters, the level-up word and sources. Text size, light/sepia/dark themes and serif/sans are under **Aa**.
 - **Saved**: bookmark any story to read later; it stays after the day's show changes.
 - **Skim**: stories as swipeable full-screen cards.
@@ -47,6 +51,9 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `lib/notify.js` | Web push to subscribed phones |
 | `lib/auth.js` | Passcode check |
 | `tools/gmail-newsletters.gs` | The Google Apps Script that sends newsletters from Gmail |
+| `lib/id3.js` | Writes the ID3 tag with per-story chapters and pictures |
+| `lib/handlers/podcast.js` | The private podcast feed |
+| `icons/art/`, `icons/podcast-cover.jpg` | Section and segment artwork for CarPlay and chapters, and the podcast cover |
 | `lib/mp3.js` | Joins MP3 clips into one constant-bitrate file and works out chapter times |
 | `lib/store.js` | Vercel Blob storage for briefings, live snapshots and audio; deletes old audio |
 | `assets/sound/` | Original theme music, pre-rendered at every sample rate and bitrate the voices can return |
@@ -62,6 +69,8 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `GET /api/live[?refresh=1]` | open (`refresh` needs the passcode) | Live feed |
 | `POST /api/speak` | passcode | Audio for a live-feed item (cached) |
 | `GET/POST /api/prefs` | read open, change with passcode | Stories per show, weekend show, her mix |
+| `GET /api/podcast?k=TOKEN` | secret link | Private podcast RSS (token derived from the passcode and cron secret) |
+| `GET /api/podcast?info=1` | passcode | The feed link for Settings |
 | `GET/POST /api/push` | key open, subscribe with passcode | Morning alerts |
 | `GET/POST /api/newsletters` | `INBOX_KEY` | Newsletters from the Gmail script |
 | `GET /api/sources` | open | How many items each feed returned |

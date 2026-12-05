@@ -113,6 +113,12 @@
       <div class="seg" id="countSeg"></div>
     </div>
     <div class="setting">
+      <h3>Listen in the car</h3>
+      <p class="hint">With CarPlay, the car screen shows each story’s title, section and photo, and the steering-wheel buttons skip stories. For a full CarPlay app, follow your private show in Apple Podcasts: each morning’s episode downloads by itself, with every story as a chapter you can pick on the car screen. You can also say “Hey Siri, play Plugged In.” In the app, the car button on the player opens big controls for a phone mount.</p>
+      <button class="btn" id="podcastBtn" type="button">Add to Apple Podcasts</button>
+      <button class="btn btn-ghost" id="podcastCopy" type="button">Copy feed link</button>
+    </div>
+    <div class="setting">
       <h3>Weekend show</h3>
       <p class="hint">Saturday and Sunday shows skip the commute talk and lean toward pop culture, sports and things to do.</p>
       <div class="seg" id="weekendSeg"></div>
@@ -215,10 +221,25 @@
       <button class="pc pc-main" id="pcPlay" type="button" aria-label="Play or pause"><svg viewBox="0 0 24 24" class="i-play"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
       <button class="pc" id="pcNext" type="button" aria-label="Next story"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5.5v13L15 12z"/></svg></button>
       <button class="pc pc-speed" id="pcSpeed" type="button" aria-label="Playback speed">1×</button>
+      <button class="pc pc-car" id="pcCar" type="button" aria-label="Car mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16V11l2-5h10l2 5v5M5 16h14M5 16v2h2v-2M17 16v2h2v-2M5 11h14"/><circle cx="8" cy="13.5" r=".8"/><circle cx="16" cy="13.5" r=".8"/></svg></button>
     </div>
   </div>
 </div>
 <audio id="audio" preload="auto"></audio>
+
+<!-- ============ CAR MODE ============ -->
+<div class="car" id="car" hidden role="dialog" aria-modal="true" aria-labelledby="carTitle">
+  <div class="car-top"><span class="car-where" id="carWhere"></span><button class="car-close" id="carClose" type="button">Done</button></div>
+  <h2 class="car-title" id="carTitle"></h2>
+  <div class="car-progress"><div class="car-bar" id="carBar"></div></div>
+  <p class="car-left" id="carLeft"></p>
+  <div class="car-controls">
+    <button class="car-btn" id="carPrev" type="button" aria-label="Replay or previous story"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5.5v13L9 12z"/></svg></button>
+    <button class="car-btn car-main" id="carPlay" type="button" aria-label="Play or pause"><svg viewBox="0 0 24 24" class="i-play"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
+    <button class="car-btn" id="carNext" type="button" aria-label="Next story"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5.5v13L15 12z"/></svg></button>
+  </div>
+  <button class="car-back15" id="carBack15" type="button">Back 15 seconds</button>
+</div>
 
 <!-- ============ TABS ============ -->
 <nav class="tabs" aria-label="Sections">
