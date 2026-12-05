@@ -276,7 +276,20 @@ function rowHTML(s, { removable = false } = {}) {
   </article>`;
 }
 
+function renderSocial() {
+  const el = $('#socialWrap'); if (!el) return;
+  const list = (live || store.get('liveCache', null))?.social || [];
+  const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n || 0));
+  el.innerHTML = list.length ? `<section class="social" aria-labelledby="socialTitle"><div class="section-row"><h2 class="h2" id="socialTitle">Trending on social</h2></div>
+    <div class="soc-list">${list.map((x) => `<article class="soc">
+      <span class="soc-topic">${esc(x.topic)}</span>${x.about ? `<p class="soc-about">${esc(x.about)}</p>` : ''}
+      <a class="soc-post" href="${esc(x.post.url)}" target="_blank" rel="noopener"><p>${esc(x.post.text)}</p><span class="soc-meta">${esc(x.post.author)}<span>${k(x.post.likes)} likes</span><span>${k(x.post.replies)} replies</span></span></a>
+      ${x.topReply ? `<div class="soc-reply"><span class="soc-label">Top reply</span><p>${esc(x.topReply.text)}</p><span class="soc-meta">${esc(x.topReply.author)}<span>${k(x.topReply.likes)} likes</span></span></div>` : ''}
+    </article>`).join('')}</div><p class="hint">From Bluesky's trending topics.</p></section>` : '';
+}
+
 function renderReddit() {
+  renderSocial();
   const el = $('#redditWrap'); if (!el) return;
   const list = (live || store.get('liveCache', null))?.reddit || [];
   const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n || 0));
