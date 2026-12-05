@@ -252,17 +252,21 @@ const inboxChip = (s) => (inboxNames(s).length ? '<span class="inbox-chip">From 
 
 function rowHTML(s, { removable = false } = {}) {
   return `<article class="row ${s.image ? '' : 'noimg'}" data-story="${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}" tabindex="0">
-    <div>
-      <span class="row-cat">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>
-      <h3>${esc(s.headline)}</h3>
-      <p>${esc(s.gist)}</p>
-      <div class="row-meta">${inboxChip(s)}<span>${esc(srcName(s))}</span><span>${mins(s.audio?.seconds)} min</span>${s.host ? `<span>${HOST[s.host] || ''}</span>` : ''}${s.late ? '<span class="new">Just in</span>' : ''}
-        <span class="row-actions">
-          ${s.audio?.url || briefing?.full?.url ? `<button class="mini" type="button" data-listen="${s.id}" aria-label="Listen">${playSvg}</button>` : ''}
-          <button class="mini ${isSaved(s.id) ? 'on' : ''}" type="button" data-save="${s.id}" aria-label="${removable ? 'Remove from Saved' : 'Save for later'}">${bookmarkSvg}</button>
-        </span></div>
+    <div class="row-top">
+      <div class="row-text">
+        <div class="row-tags"><span class="row-cat">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>${inboxChip(s)}${s.late ? '<span class="new">Just in</span>' : ''}</div>
+        <h3>${esc(s.headline)}</h3>
+        <p>${esc(s.gist)}</p>
+      </div>
+      ${s.image ? `<div class="row-thumb" style="background-image:${cssUrl(s.image)}"></div>` : ''}
     </div>
-    ${s.image ? `<div class="row-thumb" style="background-image:${cssUrl(s.image)}"></div>` : ''}
+    <div class="row-meta">
+      <span class="row-src">${esc(srcName(s))}</span><span class="row-dur">${mins(s.audio?.seconds)} min${s.host ? ` with ${HOST[s.host] || ''}` : ''}</span>
+      <span class="row-actions">
+        ${s.audio?.url || briefing?.full?.url ? `<button class="mini" type="button" data-listen="${s.id}" aria-label="Listen">${playSvg}</button>` : ''}
+        <button class="mini ${isSaved(s.id) ? 'on' : ''}" type="button" data-save="${s.id}" aria-label="${removable ? 'Remove from Saved' : 'Save for later'}">${bookmarkSvg}</button>
+      </span>
+    </div>
   </article>`;
 }
 
@@ -610,7 +614,7 @@ function renderRoute(t, label) {
       <svg class="route-pin" viewBox="0 0 16 22"><path d="M8 0a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8z"/><circle cx="8" cy="8" r="3" fill="var(--surface)"/></svg>
     </div>
     <div class="route-labels"><span>${t.home ? 'Main St' : 'Home'}</span><strong>${t.minutes} min</strong><span>${t.home ? 'Home' : 'Main St'}</span></div>
-    <p class="route-note">${esc(label)}: ${word.toLowerCase().startsWith('normal') ? word.toLowerCase() : word}${arrive ? `. There by ${arrive}` : ''}${inc ? `. ${esc(cap(inc.kind))}${inc.road ? ` on ${esc(inc.road)}` : ''}` : ''}</p>`;
+    <p class="route-note"><strong>${esc(word)}${inc ? ` · ${esc(cap(inc.kind))}${inc.road ? ` on ${esc(inc.road)}` : ''}` : ''}</strong><span>${esc(label.replace(/^Expected at /, 'Leave '))}${arrive ? `, arrive ${arrive}` : ''}</span></p>`;
   $('#driveRoute').hidden = false;
 }
 
@@ -770,14 +774,16 @@ function renderLive() {
   $('#liveChips').innerHTML = CATS.map(([id, label]) => `<button class="chip ${liveFilter === id ? 'is-on' : ''}" data-cat="${id}" type="button">${label}</button>`).join('');
   $$('#liveChips .chip').forEach((c) => c.addEventListener('click', () => { liveFilter = c.dataset.cat; renderLive(); }));
   $('#liveList').innerHTML = items.map((it, i) => `<article class="row ${it.image ? '' : 'noimg'}" style="--cat:${CAT_COLOR[it.cat] || 'var(--accent)'}" data-href="${esc(it.link)}" tabindex="0">
-      <div>
-        <span class="row-cat">${esc(CAT_LABEL[it.cat] || '')}</span>
-        <h3>${esc(it.title)}</h3>
-        ${it.gist ? `<p>${esc(it.gist)}</p>` : ''}
-        <div class="row-meta">${lastSeen && Date.parse(it.published) > lastSeen ? '<span class="new">New</span>' : ''}<span>${esc(it.outlet)}</span><span>${esc(timeOf(it.published))}</span>
-          <span class="row-actions"><button class="mini" data-speak="${i}" type="button" aria-label="Listen">${playSvg}</button></span></div>
+      <div class="row-top">
+        <div class="row-text">
+          <div class="row-tags"><span class="row-cat">${esc(CAT_LABEL[it.cat] || '')}</span>${lastSeen && Date.parse(it.published) > lastSeen ? '<span class="new">New</span>' : ''}</div>
+          <h3>${esc(it.title)}</h3>
+          ${it.gist ? `<p>${esc(it.gist)}</p>` : ''}
+        </div>
+        ${it.image ? `<div class="row-thumb" style="background-image:${cssUrl(it.image)}"></div>` : ''}
       </div>
-      ${it.image ? `<div class="row-thumb" style="background-image:${cssUrl(it.image)}"></div>` : ''}
+      <div class="row-meta"><span class="row-src">${esc(it.outlet)}</span><span class="row-dur">${esc(timeOf(it.published))}</span>
+        <span class="row-actions"><button class="mini" data-speak="${i}" type="button" aria-label="Listen">${playSvg}</button></span></div>
     </article>`).join('') || '<p class="hint">Nothing new in this section yet.</p>';
   $$('#liveList [data-href]').forEach((el) => el.addEventListener('click', (e) => { if (!e.target.closest('button')) { const it = items.find((x) => x.link === el.dataset.href); if (it) bump(it.cat, 0.5); window.open(el.dataset.href, '_blank', 'noopener'); } }));
   $$('[data-speak]').forEach((btn) => btn.addEventListener('click', (e) => { e.stopPropagation(); speakItem(items[+btn.dataset.speak], btn); }));
@@ -957,7 +963,7 @@ function renderSettings() {
     return `<li><span>${CAT_LABEL[c]}</span><span class="mix-bar" style="--cat:${CAT_COLOR[c]}"><i style="${v >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`}"></i></span><span class="mix-word">${word}</span></li>`;
   }).join('');
   const unlocked = Boolean(store.get('key', ''));
-  $('#lockState').textContent = unlocked ? 'This phone is unlocked.' : 'Locked. Enter your passcode to change settings, rebuild or listen to live items.';
+  $('#lockState').textContent = unlocked ? 'This phone is unlocked.' : 'Locked. Enter your passcode to change settings or rebuild the show.';
   $('#lockBtn').textContent = unlocked ? 'Lock this phone' : 'Enter passcode';
   renderAlerts();
   const c = store.get('count', 14);
