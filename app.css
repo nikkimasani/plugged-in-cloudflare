@@ -498,3 +498,5 @@ body.car-on{overflow:hidden}
 .spk-cover{flex:none;width:54px;height:78px;border-radius:4px 8px 8px 4px;background:linear-gradient(90deg,#1B110A 0 6px,#E7743A 6px);box-shadow:0 4px 12px rgba(0,0,0,.35);padding:6px 5px 6px 10px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
 .spk-cover b{font-size:8.5px;line-height:1.15;color:#fff;font-weight:800}
 .spk-cover i{font-size:7px;color:rgba(255,255,255,.85);font-style:normal}
+.wp-submit{display:block;width:100%;margin-top:12px;padding:14px;border-radius:14px;border:0;background:var(--accent);color:#fff;font:700 16px var(--ui)}
+.wp-submit[aria-disabled="true"]{opacity:.45}

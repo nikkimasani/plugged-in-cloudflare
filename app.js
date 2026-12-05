@@ -936,13 +936,13 @@ function wordCard(w) {
   const keyState = {};
   const rank = { miss: 1, near: 2, hit: 3 };
   st.guesses.forEach((g) => scoreGuess(g, w.answer).forEach((v, i) => { const c = g[i]; if (!keyState[c] || rank[v] > rank[keyState[c]]) keyState[c] = v; }));
-  const kb = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((row, ri) => `<div class="wp-kr">${ri === 2 ? '<button type="button" class="wp-k wide" data-wk="enter">Enter</button>' : ''}${[...row].map((c) => `<button type="button" class="wp-k ${keyState[c] || ''}" data-wk="${c}">${c}</button>`).join('')}${ri === 2 ? '<button type="button" class="wp-k wide" data-wk="back" aria-label="Delete">⌫</button>' : ''}</div>`).join('');
+  const kb = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((row, ri) => `<div class="wp-kr">${[...row].map((c) => `<button type="button" class="wp-k ${keyState[c] || ''}" data-wk="${c}">${c}</button>`).join('')}${ri === 2 ? '<button type="button" class="wp-k wide" data-wk="back" aria-label="Delete">⌫</button>' : ''}</div>`).join('');
   const end = st.done ? `<div class="verdict ${won ? 'win' : ''}"><strong>${won ? `Got it in ${st.guesses.length}.` : `The word was ${w.answer.toUpperCase()}.`}</strong>${w.why ? `<p>${esc(w.why)}</p>` : ''}</div>` : '';
   return `<article class="game game-word">
-    <div class="game-head"><h3>Five letters</h3><span class="wp-count">${st.done ? '' : `${6 - st.guesses.length} tries left`}</span></div>
+    <div class="game-head"><h3>Five letters</h3><span class="wp-count">${st.done ? '' : `${6 - st.guesses.length} ${6 - st.guesses.length === 1 ? 'try' : 'tries'} left`}</span></div>
     <div class="wp-grid" aria-label="Your guesses">${rows}</div>
     <p class="wp-msg" id="wpMsg" role="status"></p>
-    ${st.done ? end : `${kb}<div class="wp-foot">${st.hint ? `<p class="wp-hint">Hint: ${esc(w.hint)}</p>` : '<button class="link-btn" type="button" id="wpHint">Need a hint?</button>'}<button class="link-btn" type="button" id="wpGiveUp">Show me</button></div>`}
+    ${st.done ? end : `${kb}<button class="btn wp-submit" type="button" data-wk="enter" ${st.cur.length === 5 ? '' : 'aria-disabled="true"'}>Check word</button><div class="wp-foot">${st.hint ? `<p class="wp-hint">Hint: ${esc(w.hint)}</p>` : '<button class="link-btn" type="button" id="wpHint">Need a hint?</button>'}<button class="link-btn" type="button" id="wpGiveUp">Show me</button></div>`}
   </article>`;
 }
 async function wordKey(k) {
