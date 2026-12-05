@@ -6,6 +6,7 @@ const routes = {
   speak: () => import('../lib/handlers/speak.js'),
   prefs: () => import('../lib/handlers/prefs.js'),
   images: () => import('../lib/handlers/images.js'),
+  audition: () => import('../lib/handlers/audition.js'),
   sources: () => import('../lib/handlers/sources.js'),
   health: () => import('../lib/handlers/health.js'),
 };
