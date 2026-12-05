@@ -40,6 +40,8 @@ const SENDERS = [
   'thetechbuzz@mail.beehiiv.com',
   'bayareatimes@bayareatimes.com',
   'post@substack.com',
+  // Reddit's trending / digest emails (turn on in Reddit → Settings → Emails).
+  'noreply@redditmail.com',
 ];
 
 const LABEL = 'Plugged In';

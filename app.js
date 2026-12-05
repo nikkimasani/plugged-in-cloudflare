@@ -278,7 +278,7 @@ function renderReddit() {
   const list = (live || store.get('liveCache', null))?.reddit || [];
   const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n || 0));
   el.innerHTML = list.length ? `<section class="reddit" aria-labelledby="redditTitle"><div class="section-row"><h2 class="h2" id="redditTitle">Trending on Reddit</h2></div>
-    <ol class="reddit-list">${list.slice(0, 6).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}<span>${k(p.score)} upvotes</span><span>${k(p.comments)} comments</span></span></a></li>`).join('')}</ol></section>` : '';
+    <ol class="reddit-list">${list.slice(0, 6).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}${p.score != null ? `<span>${k(p.score)} upvotes</span><span>${k(p.comments)} comments</span>` : ''}</span></a></li>`).join('')}</ol></section>` : '';
 }
 
 function happyHourHTML(h) {

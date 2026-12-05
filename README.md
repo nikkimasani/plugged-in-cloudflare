@@ -36,7 +36,7 @@ Both are listed as cards in Nikki's Toolbox.
 - **Standards pass**: after the stories are written, a stronger model (`google/gemini-2.5-pro`) checks every script and rewrites any that break the tone rules (no sympathy framing for offenders, no quips on serious news, no opinions). `GET /api/build?mode=retone&key=…` runs it on today's show.
 - **Five letters**: a daily five-letter word puzzle (six tries, on-screen keyboard, hint, word list in `words5.json`). **This or that**: a daily fun poll Maya asks in the sign-off; tap your answer in Play.
 - **After-work idea** (drive-home show): a happy hour pick from `lib/happyhours.js` (spots near the office plus current deals from CultureMap's fall 2026 roundup), suggested in the sign-off and shown on Today.
-- **Reddit**: the front page (r/popular, top of the day) and r/houston through Reddit's API, as story sources and a "Trending on Reddit" list on Today. Needs `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET`; without them it's skipped.
+- **Reddit**: a "Trending on Reddit" list on Today and Reddit posts as story sources. Reddit blocks anonymous server requests and no longer lets new accounts create API apps, so it comes from Reddit's own trending email (noreply@redditmail.com, digest subjects only) through the Gmail script, split into posts like any newsletter. If Reddit API keys ever become available, `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` switch on the direct front page and r/houston instead.
 - **Read mode**: a photo-led home screen (section bubbles, a swipeable top-stories carousel, "More for you" rows). Each article has a quick summary, **The rundown** (4–6 detailed bullets, for reading only), "Lost me? Say it simpler", the full story, why it matters, the level-up word and sources. Text size, light/sepia/dark themes and serif/sans are under **Aa**.
 - **Saved**: bookmark any story to read later; it stays after the day's show changes.
 - **Skim**: stories as swipeable full-screen cards.
@@ -127,7 +127,7 @@ To add a newsletter, add its sender to `SENDERS` in the script, and to `lib/inbo
 ## Setup still waiting on Nikki (needs her computer)
 
 Done: Gmail newsletters script, TomTom key, Spotify submission (Plugged In Houston). Vercel project shows as linked to GitHub, but pushes to main were not auto-deploying as of Dec 5, 2026; check Settings → Git on the plugged-in project.
-1. **Reddit API key** (optional, free): at reddit.com/prefs/apps create a "script" app; Claude adds the client ID and secret as `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET`.
+1. **Reddit**: turn on Reddit's trending-posts email (Reddit → Settings → Emails), and update the Apps Script "Plugged In newsletters" with the latest `tools/gmail-newsletters.gs` (it adds `noreply@redditmail.com`).
 
 On the phone: open https://plugged-in-six.vercel.app in Safari, Add to Home Screen, enter the passcode once there (the toolbox's in-app tab can't remember it), turn on Morning alerts, and Add to Apple Podcasts.
 
