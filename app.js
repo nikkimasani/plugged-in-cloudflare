@@ -409,7 +409,7 @@ function buildQueue() {
     if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
     if (id === 'trivia') return { title: 'Trivia', kicker: 'Trivia with Theo' };
     if (id === 'scoreboard') return { title: 'Houston scoreboard', kicker: 'Scores with Theo' };
-    if (id === 'mystery') return { title: b.games?.mystery?.title || (b.weekend ? 'Two-minute mystery' : 'The case'), kicker: b.weekend ? 'Two-minute mystery with Maya' : `The case, day ${b.games?.mystery?.day || ''} with Maya` };
+    if (id === 'mystery') return { title: b.games?.mystery?.title || 'Mystery', kicker: b.games?.mystery?.type === 'case' ? `The case, day ${b.games.mystery.day} with Maya` : 'Two-minute mystery with Maya' };
     if (id === 'outro') return { title: 'Riddle answer and sign-off', kicker: 'Closing with Maya' };
     const idx = b.stories.findIndex((s) => s.id === id);
     const s = b.stories[idx];
@@ -841,6 +841,15 @@ function renderGames() {
   const box = $('#games');
   if (!briefing) { box.innerHTML = ''; return; }
   const out = [];
+  if (g.joke) {
+    const shown = store.get(`joke.${date}`, false);
+    out.push(`<article class="game game-joke">
+      <div class="game-head"><h3>Joke of the day</h3><button class="mini-listen" type="button" data-listen="intro" aria-label="Hear Maya tell it">${playSvg}</button></div>
+      <p class="game-q">${esc(g.joke.setup)}</p>
+      ${shown ? `<p class="game-a">${esc(g.joke.punchline)}</p>` : '<button class="btn" type="button" id="jokeShow">Punchline</button>'}
+      ${g.joke.source ? `<p class="hint">From the ${esc(g.joke.source)}</p>` : ''}
+    </article>`);
+  }
   if (g.riddle) {
     const shown = store.get(`riddle.${date}`, false);
     out.push(`<article class="game game-riddle">
@@ -866,6 +875,7 @@ function renderGames() {
   if (g.mystery) out.push(mysteryCard(g.mystery, date));
   box.innerHTML = out.join('');
 
+  $('#jokeShow')?.addEventListener('click', () => { store.set(`joke.${date}`, true); renderGames(); });
   $('#riddleShow')?.addEventListener('click', () => { store.set(`riddle.${date}`, true); renderGames(); });
   $$('.game-trivia .opt').forEach((b) => b.addEventListener('click', () => {
     const st = store.get(`trivia.${date}`, { i: 0, score: 0, done: false, picks: [] });
@@ -882,11 +892,17 @@ function mysteryCard(m, date) {
   const pick = store.get(`accuse.${key}`, null);
   const solved = m.type === 'minute' ? pick != null : m.final;
   const avatar = (name, i) => `<i class="sus-av sus-${i}">${esc(String(name).trim()[0] || '?')}</i>`;
+  const v2 = m.type === 'minute' && m.v === 2;
+  const susBtn = (i, name, sub, extra = '') => `<button type="button" class="sus ${pick === i ? 'picked' : ''} ${solved && i === m.culprit ? 'guilty' : ''}" data-accuse="${i}" data-case="${esc(key)}" ${solved ? 'disabled' : ''}>${avatar(name, i)}<span><strong>${esc(name)}</strong><small>${esc(sub)}</small>${extra}</span></button>`;
   const suspects = m.type === 'case'
-    ? m.suspects.map((x, i) => `<button type="button" class="sus ${pick === i ? 'picked' : ''} ${solved && i === m.culprit ? 'guilty' : ''}" data-accuse="${i}" data-case="${esc(key)}" ${solved ? 'disabled' : ''}>${avatar(x.name, i)}<span><strong>${esc(x.name)}</strong><small>${esc(x.role)}</small><small class="sus-motive">Motive: ${esc(x.motive)}</small></span></button>`).join('')
-    : m.suspects.map((x, i) => `<button type="button" class="sus ${pick === i ? 'picked' : ''} ${solved && i === m.culprit ? 'guilty' : ''}" data-accuse="${i}" data-case="${esc(key)}" ${solved ? 'disabled' : ''}>${avatar(x, i)}<span><strong>${esc(x.split(/[—-]/)[0])}</strong><small>${esc(x.split(/[—-]/).slice(1).join('-').trim())}</small></span></button>`).join('');
-  const chapters = m.type === 'case' ? m.chapters.map((c, i) => `<details class="chapter" ${i === m.chapters.length - 1 ? 'open' : ''}><summary><span>Day ${i + 1}</span>${esc(c.title)}</summary><p>${esc(c.text)}</p><p class="clue">Clue: ${esc(c.clue)}</p></details>`).join('') : `<p class="case-text">${esc(m.text)}</p>`;
-  const verdict = solved ? `<div class="verdict ${pick === m.culprit ? 'win' : ''}"><strong>${pick == null ? 'The answer' : pick === m.culprit ? 'You cracked it.' : 'Not this time.'}</strong><p>${esc(m.type === 'case' ? m.solution || m.reveal : m.reveal)}</p></div>`
+    ? m.suspects.map((x, i) => susBtn(i, x.name, x.role, `<small class="sus-motive">Motive: ${esc(x.motive)}</small>`)).join('')
+    : v2 ? m.suspects.map((x, i) => susBtn(i, x.name, x.who, `<q class="sus-said">${esc(x.statement)}</q>`)).join('')
+    : m.suspects.map((x, i) => susBtn(i, x.split(/[—-]/)[0].trim(), x.split(/[—-]/).slice(1).join('-').trim())).join('');
+  const paras = (t) => String(t || '').split(/(?<=[.!?])\s+(?=[A-Z])/).reduce((acc, sent) => { const last = acc[acc.length - 1]; if (last && last.split(' ').length < 45) acc[acc.length - 1] = `${last} ${sent}`; else acc.push(sent); return acc; }, []).map((x) => `<p class="case-text">${esc(x)}</p>`).join('');
+  const chapters = m.type === 'case' ? m.chapters.map((c, i) => `<details class="chapter" ${i === m.chapters.length - 1 ? 'open' : ''}><summary><span>Day ${i + 1}</span>${esc(c.title)}</summary>${paras(c.text)}<p class="clue">Clue: ${esc(c.clue)}</p></details>`).join('')
+    : v2 ? `${paras(m.scene)}` : paras(m.text);
+  const clues = v2 ? `<h5>Clues</h5><ol class="case-clues">${m.clues.map((c) => `<li>${esc(c)}</li>`).join('')}</ol><p class="case-q">${esc(m.question)}</p>` : '';
+  const verdict = solved ? `<div class="verdict ${pick === m.culprit ? 'win' : ''}"><strong>${pick == null ? 'The answer' : pick === m.culprit ? 'You cracked it.' : 'Not this time.'}</strong><p>${esc(m.type === 'case' ? m.solution || m.reveal : m.reveal)}</p>${m.tell ? `<p class="verdict-tell"><b>The giveaway:</b> ${esc(m.tell)}</p>` : ''}</div>`
     : `<p class="hint">${pick != null ? 'Accusation locked in. The reveal comes on the last day.' : m.type === 'case' ? 'Pick who you think did it. You can change your mind until the reveal.' : 'Pick who did it to see the answer.'}</p>`;
   return `<article class="game game-case">
     <div class="game-head"><h3>${m.type === 'case' ? 'The case' : 'Two-minute mystery'}</h3><button class="mini-listen" type="button" data-listen="mystery" aria-label="Hear it in the show">${playSvg}</button></div>
@@ -894,6 +910,7 @@ function mysteryCard(m, date) {
     ${m.type === 'case' ? `<div class="case-days">${Array.from({ length: m.days }, (_, i) => `<i class="${i < m.day ? 'on' : ''}"></i>`).join('')}<span>Day ${m.day} of ${m.days}</span></div><p class="case-setting">${esc(m.victim)}</p>` : ''}
     ${chapters}
     <h5>Suspects</h5><div class="suspects">${suspects}</div>
+    ${clues}
     ${verdict}
   </article>`;
 }
