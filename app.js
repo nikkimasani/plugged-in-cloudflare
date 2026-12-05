@@ -218,7 +218,7 @@ function renderToday(data) {
   updateDriveProgress();
   renderDriveCard();
 
-  $('#sparkWrap').innerHTML = sparkHTML(b.games?.spark);
+  $('#sparkWrap').innerHTML = happyHourHTML(b.edition === 'pm' ? b.games?.happyHour : null) + sparkHTML(b.games?.spark);
 
   // More for you.
   const rest = stories.slice(3);
@@ -270,6 +270,13 @@ function rowHTML(s, { removable = false } = {}) {
       </span>
     </div>
   </article>`;
+}
+
+function happyHourHTML(h) {
+  if (!h) return '';
+  return `<section class="hh" aria-label="After-work idea"><span class="spk-k">After-work idea</span><h3>${esc(h.name)}</h3><p class="hh-where">${esc(h.area)}</p>
+    <p>${esc(h.deal ? `${h.time ? `Happy hour ${h.time}. ` : ''}${h.deal}.` : `${h.note ? `${h.note[0].toUpperCase()}${h.note.slice(1)}. ` : ''}Check their happy hour times before you go.`)}</p>
+    <a class="link-btn" href="https://www.google.com/maps/search/${encodeURIComponent(`${h.name} Houston`)}" target="_blank" rel="noopener">Open in Maps</a></section>`;
 }
 
 function sparkHTML(sp) {
@@ -858,6 +865,16 @@ function renderGames() {
   const box = $('#games');
   if (!briefing) { box.innerHTML = ''; return; }
   const out = [];
+  if (g.poll) {
+    const pick = store.get(`poll.${g.poll.q}`, null);
+    const opt = (k) => `<button type="button" class="poll-opt ${pick === k ? 'on' : ''}" data-poll="${k}" ${pick ? 'disabled' : ''}>${esc(g.poll[k])}${pick && g.poll.mayaPick === k ? '<small>Maya’s pick</small>' : ''}</button>`;
+    out.push(`<article class="game game-poll">
+      <div class="game-head"><h3>This or that</h3></div>
+      <p class="game-q">${esc(g.poll.q)}</p>
+      <div class="poll-row">${opt('a')}<span class="poll-or">or</span>${opt('b')}</div>
+      ${pick ? `<p class="hint">${pick === g.poll.mayaPick ? 'Same as Maya.' : 'Maya went the other way.'} ${esc(g.poll.why)}</p>` : '<p class="hint">Maya asks it at the end of the show.</p>'}
+    </article>`);
+  }
   if (g.joke) {
     const shown = store.get(`joke.${date}`, false);
     out.push(`<article class="game game-joke">
@@ -893,6 +910,7 @@ function renderGames() {
   if (g.mystery) out.push(mysteryCard(g.mystery, date));
   box.innerHTML = out.join('');
 
+  $$('[data-poll]').forEach((b) => b.addEventListener('click', () => { store.set(`poll.${briefing.games.poll.q}`, b.dataset.poll); renderGames(); }));
   $$('[data-wk]').forEach((b) => b.addEventListener('click', () => wordKey(b.dataset.wk)));
   $('#wpHint')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.hint = true; store.set(`word.${w.answer}`, st); renderGames(); });
   $('#wpGiveUp')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.done = true; store.set(`word.${w.answer}`, st); renderGames(); });
