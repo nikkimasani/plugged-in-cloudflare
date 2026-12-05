@@ -25,6 +25,59 @@ function toast(msg, ms = 2600) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
+/* ---------------- server calls + passcode ---------------- */
+// Changes (settings, rebuilds, audio) need the passcode, entered once per phone.
+async function api(path, { method = 'GET', json: body, quiet = false } = {}) {
+  const headers = {};
+  const key = store.get('key', '');
+  if (key) headers['x-pi-key'] = key;
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  const r = await fetch(path, { method, headers, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
+  const d = await r.json().catch(() => ({ ok: false, error: 'Unexpected response' }));
+  if (r.status === 401 && d.locked && !quiet) askPasscode();
+  return d;
+}
+function askPasscode() {
+  const dlg = $('#lockDlg');
+  if (dlg.open) return;
+  $('#lockInput').value = ''; $('#lockMsg').textContent = '';
+  dlg.showModal(); setTimeout(() => $('#lockInput').focus(), 50);
+}
+$('#lockForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const v = $('#lockInput').value.trim();
+  if (!v) return;
+  store.set('key', v);
+  const d = await api('/api/prefs', { method: 'POST', json: {}, quiet: true });
+  if (d.ok) { $('#lockDlg').close(); toast('Unlocked on this phone'); renderSettings(); syncInterests(true); }
+  else { store.set('key', ''); $('#lockMsg').textContent = 'That passcode didn’t work. Check it and try again.'; }
+});
+$('#lockCancel').addEventListener('click', () => $('#lockDlg').close());
+
+/* ---------------- what she likes ---------------- */
+// Opening, saving and finishing stories nudge a section up; skipping nudges it down.
+// Scores fade by 5% a day, and the overnight build leans the lineup toward them.
+const dayNum = () => Math.floor(Date.now() / 86400e3);
+function interests() {
+  const st = store.get('interests', { scores: {}, day: dayNum() });
+  const gap = dayNum() - (st.day || dayNum());
+  if (gap > 0) { for (const k in st.scores) st.scores[k] = Math.round(st.scores[k] * 0.95 ** gap * 10) / 10; st.day = dayNum(); store.set('interests', st); }
+  return st;
+}
+function bump(cat, v) {
+  if (!CAT_LABEL[cat]) return;
+  const st = interests();
+  st.scores[cat] = Math.max(-20, Math.min(20, (st.scores[cat] || 0) + v));
+  store.set('interests', st);
+  clearTimeout(bump._t); bump._t = setTimeout(() => syncInterests(), 15000);
+}
+async function syncInterests(force = false) {
+  const st = interests();
+  if (!force && st.syncedDay === dayNum() && st.syncedAt && Date.now() - st.syncedAt < 3600e3) return;
+  const d = await api('/api/prefs', { method: 'POST', json: { interests: st.scores }, quiet: true }).catch(() => null);
+  if (d?.ok) { st.syncedAt = Date.now(); st.syncedDay = dayNum(); store.set('interests', st); }
+}
+
 const mins = (s) => Math.max(1, Math.round((s || 0) / 60));
 const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
 function ago(iso) {
@@ -61,7 +114,7 @@ const isSaved = (id) => savedList().some((s) => s.id === id);
 function toggleSave(story) {
   let list = savedList();
   if (list.some((s) => s.id === story.id)) { list = list.filter((s) => s.id !== story.id); toast('Removed from Saved'); }
-  else { list.unshift({ ...story, savedAt: Date.now() }); toast('Saved for later'); }
+  else { list.unshift({ ...story, savedAt: Date.now() }); toast('Saved for later'); bump(story.cat, 2); }
   store.set('saved', list.slice(0, 200));
   $$(`[data-save="${story.id}"]`).forEach((b) => b.classList.toggle('on', isSaved(story.id)));
   if ($('#view-saved').classList.contains('is-active')) renderSaved();
@@ -134,6 +187,7 @@ function renderToday(data) {
   $('#playDriveLabel').textContent = resume && resume.date === b.date && resume.index > 0 ? 'Pick up where you left off' : 'Your drive';
   $('#playDriveMeta').textContent = `${mins(total)} min with Maya and Theo, ${stories.length} stories${data.stale ? `, from ${new Date(b.builtAt).toLocaleDateString('en-US', { weekday: 'long' })}` : ''}${data.offline ? ', offline copy' : ''}`;
   updateDriveProgress();
+  renderDriveCard();
 
   // More for you.
   const rest = stories.slice(3);
@@ -231,6 +285,7 @@ function openReader(s) {
   if (!s) return;
   readerStory = s;
   markRead(s.id);
+  bump(s.cat, 1);
   const w = s.word;
   const src = (s.sources || []).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(', ');
   $('#readerBody').innerHTML = `
@@ -311,6 +366,7 @@ function buildQueue() {
   const b = briefing;
   const label = (id) => {
     if (id === 'intro') return { title: 'Good morning', kicker: 'Cold open with Maya' };
+    if (id === 'drive') return { title: b.weekend ? 'Weekend weather' : 'Your drive', kicker: b.weekend ? 'Weather with Maya' : 'Weather and roads with Maya' };
     if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
     if (id === 'outro') return { title: 'Word game and sign-off', kicker: 'Closing with Maya' };
     const idx = b.stories.findIndex((s) => s.id === id);
@@ -363,9 +419,16 @@ function chapterAt(t) {
   for (let i = queue.length - 1; i >= 0; i--) if (t + 0.05 >= queue[i].start) return i;
   return 0;
 }
+function storyCat(id) { return briefing?.stories?.find((s) => s.id === id)?.cat; }
 function next() {
   if (qIndex < queue.length - 1) {
-    if (queueKind === 'briefing' && queue[qIndex].storyId) markHeard(queue[qIndex].storyId);
+    const seg = queue[qIndex];
+    if (queueKind === 'briefing' && seg.storyId) {
+      const len = (seg.end ?? audio.duration) - (seg.start ?? 0);
+      const into = (fullMode ? audio.currentTime - seg.start : audio.currentTime) / (len || 1);
+      bump(storyCat(seg.storyId), into < 0.35 ? -1 : 0.5);
+      markHeard(seg.storyId);
+    }
     playAt(qIndex + 1);
   } else audio.pause();
 }
@@ -380,7 +443,7 @@ audio.addEventListener('ended', () => {
   if (queueKind === 'briefing' && seg?.storyId) markHeard(seg.storyId);
   if (queueKind === 'briefing' && !fullMode && qIndex < queue.length - 1) { playAt(qIndex + 1); return; }
   $('#player').classList.remove('is-playing');
-  if (queueKind === 'briefing') store.set('progress', null);
+  if (queueKind === 'briefing') { store.set('progress', null); renderDriveCard(); }
 });
 audio.addEventListener('play', () => { $('#player').classList.add('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
 audio.addEventListener('pause', () => { $('#player').classList.remove('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
@@ -391,7 +454,7 @@ audio.addEventListener('timeupdate', () => {
   if (fullMode && queueKind === 'briefing') {
     const ci = chapterAt(t);
     if (ci !== lastChapter) {
-      if (queue[lastChapter]?.storyId && ci > lastChapter) markHeard(queue[lastChapter].storyId);
+      if (queue[lastChapter]?.storyId && ci > lastChapter) { markHeard(queue[lastChapter].storyId); bump(storyCat(queue[lastChapter].storyId), 0.5); }
       lastChapter = ci; qIndex = ci; showSegment(ci);
     }
     segStart = queue[ci].start; segEnd = queue[ci].end;
@@ -441,10 +504,28 @@ function applySpeed() { audio.playbackRate = speed; $('#pcSpeed').textContent = 
 $('#pcSpeed').addEventListener('click', () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; store.set('speed', speed); applySpeed(); });
 $('#playDrive').addEventListener('click', () => {
   if (queueKind === 'briefing' && !audio.paused) { audio.pause(); return; }
-  const p = store.get('progress', null);
-  if (p && briefing && p.date === briefing.date && p.index > 0) startBriefing(p.index, Math.max(0, p.time - 3));
-  else startBriefing(0, 0);
+  const p = resumable();
+  if (p) startBriefing(p.index, Math.max(0, p.time - 3)); else startBriefing(0, 0);
 });
+$('#startOver').addEventListener('click', () => { store.set('progress', null); startBriefing(0, 0); renderDriveCard(); });
+// Pick up where she stopped: same day's show, at least 20 seconds in.
+function resumable() {
+  const p = store.get('progress', null);
+  return p && briefing && p.date === briefing.date && (p.abs || 0) > 20 ? p : null;
+}
+function renderDriveCard() {
+  if (!briefing) return;
+  const p = resumable();
+  const total = briefing.totalSeconds || briefing.full?.seconds || 0;
+  $('#playDriveLabel').textContent = p ? 'Pick up where you left off' : (briefing.weekend ? 'Your weekend show' : 'Your drive');
+  if (p && total) $('#playDriveMeta').textContent = `${mins(p.abs)} of ${mins(total)} min in, ${mins(total - p.abs)} min to go`;
+  $('#startOver').hidden = !p;
+  const d = briefing.drive;
+  $('#driveWx').textContent = d?.line || '';
+  $('#driveWx').hidden = !d?.line;
+  $('#driveAlert').textContent = d?.alerts?.length ? d.alerts.map((a) => a.event).join(', ') : '';
+  $('#driveAlert').hidden = !d?.alerts?.length;
+}
 
 /* ---------------- offline audio ---------------- */
 async function cacheAudio(manual = false) {
@@ -481,8 +562,7 @@ async function loadLive(refresh = false) {
   if (!live) list.innerHTML = '<div class="skeleton" style="height:110px;margin-top:8px"></div><div class="skeleton" style="height:110px;margin-top:12px"></div>';
   $('#liveRefresh').classList.add('busy');
   try {
-    const r = await fetch(`/api/live${refresh ? '?refresh=1' : ''}`, { cache: 'no-store' });
-    const d = await r.json();
+    const d = await api(`/api/live${refresh ? '?refresh=1' : ''}`, { quiet: true });
     if (!d.ok) throw new Error(d.error);
     live = d; store.set('liveCache', d);
   } catch {
@@ -508,7 +588,7 @@ function renderLive() {
       </div>
       ${it.image ? `<div class="row-thumb" style="background-image:${cssUrl(it.image)}"></div>` : ''}
     </article>`).join('') || '<p class="hint">Nothing new in this section yet.</p>';
-  $$('#liveList [data-href]').forEach((el) => el.addEventListener('click', (e) => { if (!e.target.closest('button')) window.open(el.dataset.href, '_blank', 'noopener'); }));
+  $$('#liveList [data-href]').forEach((el) => el.addEventListener('click', (e) => { if (!e.target.closest('button')) { const it = items.find((x) => x.link === el.dataset.href); if (it) bump(it.cat, 0.5); window.open(el.dataset.href, '_blank', 'noopener'); } }));
   $$('[data-speak]').forEach((btn) => btn.addEventListener('click', (e) => { e.stopPropagation(); speakItem(items[+btn.dataset.speak], btn); }));
   clearTimeout(renderLive._seen);
   renderLive._seen = setTimeout(() => { store.set('liveSeen', Date.now()); $('#liveDot').hidden = true; }, 4000);
@@ -516,8 +596,8 @@ function renderLive() {
 async function speakItem(it, btn) {
   btn.classList.add('busy');
   try {
-    const r = await fetch('/api/speak', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: `${it.title}. ${it.gist || ''}` }) });
-    const d = await r.json();
+    const d = await api('/api/speak', { method: 'POST', json: { text: `${it.title}. ${it.gist || ''}` } });
+    if (d.locked) return;
     if (!d.ok) throw new Error(d.error);
     queueKind = 'single'; fullMode = false;
     queue = [{ id: it.id, title: it.title, kicker: `Live from ${it.outlet}`, url: d.url }];
@@ -552,34 +632,71 @@ function collectWords(stories, date) {
   }
   store.set('words', words.slice(0, 400));
 }
+// Spaced practice: a word you get right comes back after 1, 3, 7, 14, then 30 days;
+// a miss sends it back to the start so it shows up again soon.
+const BOX_DAYS = [0, 1, 3, 7, 14, 30];
+const dueWords = (words = store.get('words', [])) => words.filter((w) => (w.due || 0) <= Date.now());
+function strengthDots(box = 0) { return `<span class="dots-strength" aria-label="Strength ${box} of 5">${[1, 2, 3, 4, 5].map((n) => `<i class="${n <= box ? 'on' : ''}"></i>`).join('')}</span>`; }
 function renderWords() {
   const words = store.get('words', []);
-  $('#wordsCount').textContent = `${words.length} collected`;
+  const due = dueWords(words).length;
+  const mastered = words.filter((w) => (w.box || 0) >= 5).length;
+  $('#wordsCount').textContent = `${words.length} collected${mastered ? `, ${mastered} mastered` : ''}`;
   $('#quizBtn').disabled = words.length < 4;
-  $('#wordList').innerHTML = words.map((w) => `<li class="word-item"><div class="term">${esc(w.term)}</div><p class="def">${esc(w.definition)}</p>${w.inContext ? `<p class="ctx">“${highlightWord(w.inContext, w.term)}”</p>` : ''}<div class="from">${esc(new Date(w.date + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}, from “${esc(w.headline)}”</div></li>`).join('') || '<div class="empty"><h2 class="h2">No words yet</h2><p>Each story in the show teaches one level-up word. They collect here.</p></div>';
+  $('#quizBtn').textContent = words.length < 4 ? 'Quiz me' : due ? `Practice ${due}` : 'Quiz me';
+  $('#wordList').innerHTML = words.map((w) => `<li class="word-item"><div class="term">${esc(w.term)} ${strengthDots(w.box)}</div><p class="def">${esc(w.definition)}</p>${w.inContext ? `<p class="ctx">“${highlightWord(w.inContext, w.term)}”</p>` : ''}<div class="from">${esc(new Date(w.date + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}, from “${esc(w.headline)}”</div></li>`).join('') || '<div class="empty"><h2 class="h2">No words yet</h2><p>Each story in the show teaches one level-up word. They collect here.</p></div>';
 }
-let quizScore = 0, quizN = 0;
+function grade(term, right) {
+  const words = store.get('words', []);
+  const w = words.find((x) => x.term === term); if (!w) return;
+  w.box = right ? Math.min(5, (w.box || 0) + 1) : 0;
+  w.due = right ? Date.now() + BOX_DAYS[w.box] * 86400e3 : Date.now() + 10 * 60e3;
+  store.set('words', words);
+}
+let quizScore = 0, quizN = 0, quizLast = '';
 function quizQuestion() {
   const words = store.get('words', []);
   if (words.length < 4) return;
-  const pool = [...words].sort(() => Math.random() - 0.5);
-  const answer = pool[0]; const opts = pool.slice(0, 4).sort(() => Math.random() - 0.5);
+  const due = dueWords(words).filter((w) => w.term !== quizLast);
+  // Due words first (oldest first); when nothing is due, the weakest words.
+  const answer = due.length ? due.sort((a, b) => (a.due || 0) - (b.due || 0))[0]
+    : [...words].filter((w) => w.term !== quizLast).sort((a, b) => (a.box || 0) - (b.box || 0) || Math.random() - 0.5)[0];
+  quizLast = answer.term;
+  const others = words.filter((w) => w.term !== answer.term).sort(() => Math.random() - 0.5).slice(0, 3);
+  const opts = [answer, ...others].sort(() => Math.random() - 0.5);
+  const left = Math.max(0, due.length - 1);
   const q = $('#quiz'); q.hidden = false;
   q.innerHTML = `<div class="q">Which word means…</div><div class="prompt">${esc(answer.definition)}</div>
     <div class="opts">${opts.map((o) => `<button class="opt" type="button" data-t="${esc(o.term)}">${esc(o.term)}</button>`).join('')}</div>
-    <div class="qfoot"><span>${quizScore} of ${quizN} right</span><button class="btn btn-small btn-ghost" id="quizDone" type="button">Done</button></div>`;
+    <div class="qfoot"><span>${quizScore} of ${quizN} right${due.length ? `, ${left} more to practice` : ', all caught up'}</span><button class="btn btn-small btn-ghost" id="quizDone" type="button">Done</button></div>`;
   $$('.opt', q).forEach((b) => b.addEventListener('click', () => {
     quizN++; const right = b.dataset.t === answer.term; if (right) quizScore++;
+    grade(answer.term, right);
     $$('.opt', q).forEach((x) => { x.disabled = true; if (x.dataset.t === answer.term) x.classList.add('right'); });
     if (!right) b.classList.add('wrong');
     setTimeout(quizQuestion, right ? 900 : 1800);
   }));
-  $('#quizDone').addEventListener('click', () => { q.hidden = true; });
+  $('#quizDone').addEventListener('click', () => { q.hidden = true; renderWords(); });
 }
 $('#quizBtn').addEventListener('click', () => { quizScore = 0; quizN = 0; quizQuestion(); });
 
 /* ---------------- settings ---------------- */
+const WEEKEND = [['light', 'Light, 10 stories'], ['full', 'Same as weekdays'], ['off', 'Off']];
 function renderSettings() {
+  const wk = store.get('weekend', 'light');
+  $('#weekendSeg').innerHTML = WEEKEND.map(([v, l]) => `<button type="button" class="${wk === v ? 'is-on' : ''}" data-v="${v}">${l}</button>`).join('');
+  $$('#weekendSeg button').forEach((b) => b.addEventListener('click', () => { store.set('weekend', b.dataset.v); renderSettings(); savePrefs({ weekend: b.dataset.v }); }));
+  const sc = interests().scores;
+  const max = Math.max(4, ...Object.values(sc).map(Math.abs));
+  $('#mixList').innerHTML = Object.keys(CAT_LABEL).map((c) => {
+    const v = sc[c] || 0; const w = Math.round((Math.abs(v) / max) * 50);
+    const word = v >= 4 ? 'More' : v <= -4 ? 'Less' : 'Even';
+    return `<li><span>${CAT_LABEL[c]}</span><span class="mix-bar" style="--cat:${CAT_COLOR[c]}"><i style="${v >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`}"></i></span><span class="mix-word">${word}</span></li>`;
+  }).join('');
+  const unlocked = Boolean(store.get('key', ''));
+  $('#lockState').textContent = unlocked ? 'This phone is unlocked.' : 'Locked. Enter your passcode to change settings, rebuild or listen to live items.';
+  $('#lockBtn').textContent = unlocked ? 'Lock this phone' : 'Enter passcode';
+  renderAlerts();
   const c = store.get('count', 14);
   $('#countSeg').innerHTML = COUNTS.map(([n, l]) => `<button type="button" class="${c === n ? 'is-on' : ''}" data-c="${n}">${l}</button>`).join('');
   $$('#countSeg button').forEach((b) => b.addEventListener('click', () => { store.set('count', +b.dataset.c); renderSettings(); savePrefs({ count: +b.dataset.c }); }));
@@ -589,22 +706,57 @@ function renderSettings() {
 }
 async function savePrefs(patch) {
   try {
-    const r = await fetch('/api/prefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
-    const d = await r.json(); if (!d.ok) throw new Error();
+    const d = await api('/api/prefs', { method: 'POST', json: patch });
+    if (d.locked) return;
+    if (!d.ok) throw new Error();
     toast('Saved. Starts with the next show.');
   } catch { toast('That setting didn’t save. Try again.'); }
 }
 async function loadPrefs() {
-  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); renderSettings(); } } catch {}
+  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); renderSettings(); } } catch {}
 }
+$('#lockBtn').addEventListener('click', () => { if (store.get('key', '')) { store.set('key', ''); renderSettings(); toast('Locked'); } else askPasscode(); });
+$('#mixReset').addEventListener('click', async () => { store.set('interests', { scores: {}, day: dayNum() }); renderSettings(); const d = await api('/api/prefs', { method: 'POST', json: { resetInterests: true } }); if (d.ok) toast('Your mix is back to even'); });
+
+/* ---------------- morning alerts (web push) ---------------- */
+function b64ToBytes(b64) { const s = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, (c) => c.charCodeAt(0)); }
+async function pushSub() { try { const reg = await navigator.serviceWorker.ready; return await reg.pushManager.getSubscription(); } catch { return null; } }
+async function renderAlerts() {
+  const btn = $('#alertsBtn'); const msg = $('#alertsState');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    msg.textContent = 'On iPhone, alerts work once Plugged In is added to your Home Screen (Share → Add to Home Screen) and opened from there.';
+    btn.hidden = true; $('#alertsTest').hidden = true; return;
+  }
+  const sub = await pushSub();
+  btn.hidden = false; btn.textContent = sub ? 'Turn off alerts' : 'Turn on alerts';
+  $('#alertsTest').hidden = !sub;
+  msg.textContent = sub ? 'On. You’ll get a notification only if the show fails, uses backup voices, or had to be rebuilt.' : 'Off.';
+}
+$('#alertsBtn').addEventListener('click', async () => {
+  const sub = await pushSub();
+  if (sub) { await api('/api/push', { method: 'POST', json: { unsubscribe: sub.endpoint } }); await sub.unsubscribe(); renderAlerts(); toast('Alerts off'); return; }
+  if (!store.get('key', '')) { askPasscode(); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Notifications are blocked. Allow them in Settings → Notifications → Plugged In.'); return; }
+  try {
+    const { publicKey } = await (await fetch('/api/push', { cache: 'no-store' })).json();
+    if (!publicKey) throw new Error('Alerts aren’t set up on the server yet.');
+    const reg = await navigator.serviceWorker.ready;
+    const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
+    const d = await api('/api/push', { method: 'POST', json: { subscription: s.toJSON() } });
+    if (!d.ok) throw new Error(d.error || 'Couldn’t save this phone.');
+    toast('Alerts on. A test notification is on its way.');
+  } catch (e) { toast(e.message || 'Couldn’t turn on alerts.'); }
+  renderAlerts();
+});
+$('#alertsTest').addEventListener('click', async () => { const d = await api('/api/push', { method: 'POST', json: { test: true } }); toast(d.ok && d.sent ? 'Test sent' : 'The test didn’t send. Turn alerts off and on again.'); });
 $('#autoOffline').addEventListener('change', (e) => store.set('autoOffline', e.target.checked));
 $('#downloadNow').addEventListener('click', () => cacheAudio(true));
 async function buildNow(btn) {
   btn.disabled = true; $('#buildMsg').textContent = 'Building today’s show. This takes about seven minutes. It keeps going even if you close the app.';
   try {
-    const r = await fetch('/api/build', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'full', count: store.get('count', 14) }) });
-    const d = await r.json();
-    if (!d.ok) throw new Error(d.error);
+    const d = await api('/api/build', { method: 'POST', json: { mode: 'full', count: store.get('count', 14) } });
+    if (!d.ok) throw new Error(d.locked ? 'Enter your passcode, then try again.' : d.error);
     $('#buildMsg').textContent = `Built: ${d.stories} stories, ${mins(d.totalSeconds)} minutes.`;
     toast('Today’s show is ready'); store.set('progress', null);
     await loadBriefing(); showView('today');
@@ -624,6 +776,7 @@ showView(startView || (['today', 'live', 'saved', 'words'].includes(remembered) 
 if (location.hash.startsWith('#story-')) history.replaceState(null, '', location.pathname + location.search);
 loadBriefing();
 setTimeout(checkLiveDot, 2500);
+setTimeout(() => syncInterests(), 8000);
 setInterval(() => { if (document.visibilityState === 'visible') checkLiveDot(); }, 10 * 60e3);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && briefing && briefing.date !== new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date())) loadBriefing();

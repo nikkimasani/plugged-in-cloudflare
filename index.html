@@ -48,7 +48,10 @@
       <div class="drive-text">
         <p class="drive-title" id="playDriveLabel">Your drive</p>
         <p class="drive-meta" id="playDriveMeta">Loading today’s show…</p>
+        <p class="drive-wx" id="driveWx" hidden></p>
+        <p class="drive-alert" id="driveAlert" hidden></p>
         <div class="drive-track"><div class="drive-fill" id="driveFill"></div></div>
+        <button class="link-btn drive-over" type="button" id="startOver" hidden>Start over</button>
       </div>
     </section>
     <p class="offline-state" id="offlineState"></p>
@@ -110,6 +113,28 @@
       <div class="seg" id="countSeg"></div>
     </div>
     <div class="setting">
+      <h3>Weekend show</h3>
+      <p class="hint">Saturday and Sunday shows skip the commute talk and lean toward pop culture, sports and things to do.</p>
+      <div class="seg" id="weekendSeg"></div>
+    </div>
+    <div class="setting">
+      <h3>Your mix</h3>
+      <p class="hint">Plugged In notices what you open, save, finish and skip, and leans the next show toward what you like. It never drops a section completely.</p>
+      <ul class="mix" id="mixList"></ul>
+      <button class="btn btn-ghost" id="mixReset" type="button">Reset to even</button>
+    </div>
+    <div class="setting">
+      <h3>Morning alerts</h3>
+      <p class="hint" id="alertsState"></p>
+      <button class="btn" id="alertsBtn" type="button" hidden>Turn on alerts</button>
+      <button class="btn btn-ghost" id="alertsTest" type="button" hidden>Send a test</button>
+    </div>
+    <div class="setting">
+      <h3>Passcode</h3>
+      <p class="hint" id="lockState"></p>
+      <button class="btn btn-ghost" id="lockBtn" type="button">Enter passcode</button>
+    </div>
+    <div class="setting">
       <h3>Voices</h3>
       <p class="hint">Maya is voiced by Laura and Theo by Adrian, from Fish Audio’s voice library. If Fish is unavailable, the show falls back to the standard voices so it still gets built.</p>
     </div>
@@ -125,7 +150,7 @@
     </div>
     <div class="setting">
       <h3>Schedule</h3>
-      <p class="hint">The show builds at 2:15 AM Houston time, and stories that break by 4:45 AM are added at the end (both an hour later during daylight saving time, so it’s always ready before you wake up). Newsletters come from their public web feeds: Morning Brew, The Rundown AI, Lenny’s Newsletter and Tech Scoop, plus Houston Chronicle headlines.</p>
+      <p class="hint">The show builds at 2:15 AM Houston time, and stories that break by 4:45 AM are added at the end (both an hour later during daylight saving time, so it’s always ready before you wake up). If your phone can’t find the show at 3:40 AM, it rebuilds itself and lets you know. Newsletters come straight from your Gmail (Morning Brew, The Rundown AI, The AI Report, Lenny’s Newsletter and Tech Scoop), with their public feeds as a backup.</p>
       <button class="btn" id="buildNow" type="button">Rebuild today’s show</button>
       <p class="hint" id="buildMsg" role="status"></p>
     </div>
@@ -135,6 +160,17 @@
     </div>
   </section>
 </div>
+
+<!-- ============ PASSCODE ============ -->
+<dialog class="lock" id="lockDlg" aria-labelledby="lockTitle">
+  <form id="lockForm" method="dialog">
+    <h2 id="lockTitle">Enter your passcode</h2>
+    <p class="hint">Needed once on this phone to change settings, rebuild the show or listen to live items.</p>
+    <input id="lockInput" type="password" inputmode="text" autocomplete="current-password" aria-label="Passcode" required>
+    <p class="lock-msg" id="lockMsg" role="alert"></p>
+    <div class="lock-actions"><button class="btn btn-ghost" type="button" id="lockCancel">Cancel</button><button class="btn" type="submit">Unlock</button></div>
+  </form>
+</dialog>
 
 <!-- ============ READER ============ -->
 <div class="reader" id="reader" hidden role="dialog" aria-modal="true" aria-labelledby="readerTitle">

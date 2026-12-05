@@ -9,6 +9,9 @@ const routes = {
   audition: () => import('../lib/handlers/audition.js'),
   sources: () => import('../lib/handlers/sources.js'),
   health: () => import('../lib/handlers/health.js'),
+  watchdog: () => import('../lib/handlers/watchdog.js'),
+  push: () => import('../lib/handlers/push.js'),
+  newsletters: () => import('../lib/handlers/newsletters.js'),
 };
 
 export default async function handler(req, res) {

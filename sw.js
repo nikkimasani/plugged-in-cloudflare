@@ -1,6 +1,6 @@
 // Plugged In service worker: app shell offline, and today's audio served from
 // the phone (with byte ranges, which iOS needs for <audio>).
-const SHELL = 'pi-shell-v6';
+const SHELL = 'pi-shell-v7';
 const AUDIO = 'pi-audio-v1';
 const SHELL_FILES = ['/', '/app.js', '/app.css', '/manifest.webmanifest', '/icons/logo.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
 
@@ -61,4 +61,21 @@ self.addEventListener('fetch', (e) => {
       return (await caches.match(req.mode === 'navigate' ? '/' : req)) || new Response('Offline', { status: 503 });
     }
   })());
+});
+
+// Morning alerts.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Plugged In', {
+    body: d.body || '', tag: d.tag || 'plugged-in', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: d.url || '/' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || '/', self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => c.url.startsWith(self.location.origin));
+    return open ? open.focus() : self.clients.openWindow(url);
+  }));
 });

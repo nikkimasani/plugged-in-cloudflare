@@ -13,20 +13,25 @@ Both are listed as cards in Nikki's Toolbox.
 
 ## Features
 
-- **Morning show**, built at 2:15 AM Houston time (3:15 AM during daylight saving time). Stories that break by 4:45 AM (5:45 AM in daylight saving time) are added at the end. 10, 14, 18 or 22 stories, set in Settings; 18 stories run about 30 minutes, which fits the 30–45 minute drive.
-- **Show format**: original theme music and chimes; two hosts, Maya (warm lead) and Theo (dry co-host), trading stories with handoffs; a cold open that says Nikki's name once; a Lightning Round of quick hits; and a level-up word game to sign off. Stories are narrated in full, with no spoken recap.
+- **Morning show**, built at 2:15 AM Houston time (3:15 AM during daylight saving time), with a watchdog at 3:40 AM (4:40 AM). Stories that break by 4:45 AM (5:45 AM in daylight saving time) are added at the end. 10, 14, 18 or 22 stories, set in Settings; 18 stories run about 30 minutes, which fits the 30–45 minute drive.
+- **Show format**: original theme music and chimes; two hosts, Maya (warm lead) and Theo (dry co-host), trading stories with handoffs; a cold open that says Nikki's name once; a **drive segment** (Houston weather at 7 AM from Open-Meteo, National Weather Service alerts for Harris County, and an overnight road closure if one is clearly current); a Lightning Round of quick hits; and a level-up word game to sign off. Stories are narrated in full, with no spoken recap.
 - **Voices**: Fish Audio S3 Pro through Vercel AI Gateway. Laura voices Maya and Adrian voices Theo. If Fish fails, the show falls back to OpenAI voices so it still gets built.
-- **Listen mode** made for the car: the whole show is one continuous MP3 with chapter markers, so it keeps playing with the screen locked, and works over CarPlay and Bluetooth. Steering-wheel *next* skips a story. *Previous* replays the current story, or goes back one if pressed in its first 4 seconds. Today's audio is saved on the phone so the drive doesn't depend on signal.
+- **Weekend edition**: Saturday and Sunday shows are lighter (10 stories, more pop culture, sports and things to do, weekend weather instead of the commute). Settings can make weekends the same as weekdays, or turn them off.
+- **Your mix**: opening, saving and finishing stories nudge a section up; skipping in the first third nudges it down. Scores fade 5% a day, sync to the server, and the overnight editor gives her favorite sections an extra story and keeps skipped ones to one strong story. Reset in Settings.
+- **Listen mode** made for the car: the whole show is one continuous MP3 with chapter markers, so it keeps playing with the screen locked, and works over CarPlay and Bluetooth. Steering-wheel *next* skips a story. *Previous* replays the current story, or goes back one if pressed in its first 4 seconds. Today's audio is saved on the phone so the drive doesn't depend on signal. **Pick up where you left off**: if she stops partway, the drive card resumes from that spot (with Start over).
 - **Read mode**: a photo-led home screen (section bubbles, a swipeable top-stories carousel, "More for you" rows). Each article has a quick summary, **The rundown** (4–6 detailed bullets, for reading only), "Lost me? Say it simpler", the full story, why it matters, the level-up word and sources. Text size, light/sepia/dark themes and serif/sans are under **Aa**.
 - **Saved**: bookmark any story to read later; it stays after the day's show changes.
 - **Skim**: stories as swipeable full-screen cards.
-- **Level-up words**: one per story, highlighted in context, collected in the Words tab with a quiz.
+- **Level-up words**: one per story, highlighted in context, collected in the Words tab. **Spaced practice**: a right answer brings a word back after 1, 3, 7, 14, then 30 days; a miss brings it back in 10 minutes. Due words come first, and each word shows its strength.
 - **Live feed**: an all-day feed, refreshed at most every 15 minutes, with photos, "since you last checked", and listen-to-any-item in Maya's voice.
+- **Gmail newsletters**: a Google Apps Script in Nikki's own account (`tools/gmail-newsletters.gs`) sends Morning Brew, The Rundown AI, The AI Report, Lenny's Newsletter and Tech Scoop to the app at 1 AM. Those replace the same outlets' public feeds; the public feeds stay as a backup.
+- **Morning alerts**: web push to the installed app, only when something is wrong: the build failed, used backup voices, or the 3:40 AM watchdog found no show (it then rebuilds it).
+- **Passcode**: changing settings, rebuilding, push setup, live-item audio and forced live refreshes need the passcode, entered once per phone. Reading the show and the live feed stays open.
 - Installable PWA with an offline app shell and offline audio.
 
 ## How it works
 
-Nightly pipeline (`lib/briefing.js`): fetch feeds → plan the rundown (one AI call) → write stories in batches of 5 → write the cold open, Lightning Round and sign-off → voice every segment (paced to the free tier's 5 requests a minute) → join the clips and theme music into one MP3 with chapters → save to Blob storage. A full build takes about 6–7 minutes.
+Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan the rundown (one AI call, nudged by her mix and the weekend rules) while fetching drive conditions → write stories in batches of 5 → write the cold open, drive segment, Lightning Round and sign-off → voice every segment (paced to the free tier's 5 requests a minute) → join the clips and theme music into one MP3 with chapters → save to Blob storage. A full build takes about 6–7 minutes.
 
 | Path | What it does |
 |---|---|
@@ -37,6 +42,11 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds → plan the rundown (one AI c
 | `lib/feeds.js` | RSS/Atom fetch and parse, dedupe, article text extraction, story photos (feed images, then the article's share image) |
 | `lib/briefing.js` | Plan → write → voice → join pipeline, plus the morning top-up |
 | `lib/ai.js` | Vercel AI Gateway: `google/gemini-2.5-flash` for writing; Fish Audio S3 Pro voices (free endpoint, then the regular endpoint, then OpenAI TTS); per-model pacing and retries |
+| `lib/drive.js` | Houston weather (Open-Meteo), NWS alerts and road headlines for the drive segment |
+| `lib/inbox.js` | Stores newsletters from Gmail and turns them into feed items |
+| `lib/notify.js` | Web push to subscribed phones |
+| `lib/auth.js` | Passcode check |
+| `tools/gmail-newsletters.gs` | The Google Apps Script that sends newsletters from Gmail |
 | `lib/mp3.js` | Joins MP3 clips into one constant-bitrate file and works out chapter times |
 | `lib/store.js` | Vercel Blob storage for briefings, live snapshots and audio; deletes old audio |
 | `assets/sound/` | Original theme music, pre-rendered at every sample rate and bitrate the voices can return |
@@ -46,11 +56,14 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds → plan the rundown (one AI c
 | Route | Access | What it does |
 |---|---|---|
 | `GET /api/briefing[?date=YYYY-MM-DD]` | open | Today's show (or the latest one) |
-| `POST /api/build` | open, one rebuild every 45 minutes | "Build now" in Settings |
-| `GET /api/build?mode=full\|topup` | `CRON_SECRET` | Nightly build and morning top-up (Vercel Cron) |
-| `GET /api/live[?refresh=1]` | open | Live feed |
-| `POST /api/speak` | open | Audio for a live-feed item (cached) |
-| `GET/POST /api/prefs` | open | Stories per show |
+| `POST /api/build` | passcode, one rebuild every 45 minutes | "Build now" in Settings |
+| `GET /api/build?mode=full\|topup` | `CRON_SECRET` | Nightly build and morning top-up (Vercel Cron); add `&manual=1` to ignore weekend rules |
+| `GET /api/watchdog` | `CRON_SECRET` | 3:40 AM check; rebuilds and alerts if the show is missing |
+| `GET /api/live[?refresh=1]` | open (`refresh` needs the passcode) | Live feed |
+| `POST /api/speak` | passcode | Audio for a live-feed item (cached) |
+| `GET/POST /api/prefs` | read open, change with passcode | Stories per show, weekend show, her mix |
+| `GET/POST /api/push` | key open, subscribe with passcode | Morning alerts |
+| `GET/POST /api/newsletters` | `INBOX_KEY` | Newsletters from the Gmail script |
 | `GET /api/sources` | open | How many items each feed returned |
 | `GET /api/health[?tts=1&key=…]` | open (`tts` needs the key) | Config check; `tts=1` tests every voice |
 | `GET /api/images?key=…` | `CRON_SECRET` | Fills in missing photos without rebuilding |
@@ -62,13 +75,24 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds → plan the rundown (one AI c
 |---|---|
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob (set automatically when the store is connected) |
 | `CRON_SECRET` | Authenticates cron builds and the admin routes |
+| `APP_PASSCODE` | The passcode the app asks for once per phone (unset = no lock) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Web push for morning alerts |
+| `INBOX_KEY` | Shared with the Gmail Apps Script |
 | `AI_GATEWAY_API_KEY` | Optional. On Vercel the function's OIDC token is used instead |
 | `PLUGGED_TEXT_MODEL` | Optional writing-model override |
 | `PLUGGED_TTS_GAP_MS` | Optional. Spacing between voice requests per model (default 12500 ms, which fits 5 a minute) |
 
+## Gmail newsletters setup (one time)
+
+1. Open [script.google.com](https://script.google.com), make a new project, and paste `tools/gmail-newsletters.gs`.
+2. Project Settings → Script properties → add `INBOX_KEY` with the value from Vercel.
+3. Choose `setup` in the function menu and click Run, then approve Gmail access. It runs every night at 1 AM after that; `sendNow` sends immediately.
+
+To add a newsletter, add its sender to `SENDERS` in the script, and to `lib/inbox.js` so it gets the right section.
+
 ## Cost
 
-Fish Audio S3 Pro and Gemini 2.5 Flash writing on the AI Gateway come to a few cents a day. Show audio older than 7 days, live-feed clips older than 3 days and voice auditions are deleted after each build. Rebuilds from the app are limited to one every 45 minutes.
+Fish Audio S3 Pro and Gemini 2.5 Flash writing on the AI Gateway come to a few cents a day. Show audio older than 7 days, live-feed clips older than 3 days, stored newsletters older than 7 days and voice auditions are deleted after each build. Rebuilds from the app are limited to one every 45 minutes.
 
 ## Deploying
 
