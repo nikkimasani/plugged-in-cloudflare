@@ -1,8 +1,8 @@
 /**
  * Plugged In: send your newsletters from Gmail to the morning show.
  *
- * Runs in your own Google account (script.google.com), once a night at about
- * 1 AM. It finds the newsletters listed in SENDERS from the last day, turns
+ * Runs in your own Google account (script.google.com), at about 1 AM and
+ * 2 PM each day. It finds the newsletters listed in SENDERS from the last day, turns
  * each one into plain text and posts it to Plugged In. Nothing is changed in
  * your inbox except a "Plugged In" label on newsletters it has sent.
  *
@@ -24,6 +24,18 @@ const SENDERS = [
   'theaireport@mail.beehiiv.com',
   'lenny@substack.com',
   'techscoop@substack.com',
+  'dailyskimm@morning7.theskimm.com',
+  'skimmhq@theskimm.com',
+  'nytdirect@nytimes.com',
+  'todaysheadlines-noreply@nytimes.com',
+  'breakingnews@nytimes.com',
+  'ascensionbrief@mail2.robly.com',
+  'plotdigest@customer.robly.com',
+  'emsnownews@mail2.robly.com',
+  'theathletic@e1.theathletic.com',
+  'news@fanrecap.com',
+  'thescene@substack.com',
+  'dailyjokedrop@mx.robly.com',
 ];
 
 const LABEL = 'Plugged In';
@@ -31,6 +43,8 @@ const LABEL = 'Plugged In';
 function setup() {
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('sendNow').timeBased().everyDays(1).atHour(1).inTimezone('America/Chicago').create();
+  // Again mid-afternoon, for the drive-home show.
+  ScriptApp.newTrigger('sendNow').timeBased().everyDays(1).atHour(14).inTimezone('America/Chicago').create();
   sendNow();
 }
 
@@ -39,7 +53,7 @@ function sendNow() {
   if (!key) throw new Error('Add INBOX_KEY under Project Settings → Script properties first.');
   const label = GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
   const query = `from:(${SENDERS.join(' OR ')}) newer_than:2d -label:"${LABEL}"`;
-  const threads = GmailApp.search(query, 0, 30);
+  const threads = GmailApp.search(query, 0, 80);
   const items = [];
   threads.forEach((thread) => {
     thread.getMessages().forEach((m) => {
@@ -51,7 +65,7 @@ function sendNow() {
         fromName: from.replace(/<[^>]+>/, '').replace(/"/g, '').trim(),
         subject: m.getSubject(),
         date: m.getDate().toISOString(),
-        text: toText(m.getBody()).slice(0, 12000),
+        text: toText(m.getBody()).slice(0, 8000),
       });
     });
   });
