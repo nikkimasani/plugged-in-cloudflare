@@ -126,7 +126,7 @@ To add a newsletter, add its sender to `SENDERS` in the script, and to `lib/inbo
 
 ## Setup still waiting on Nikki (needs her computer)
 
-Done: Gmail newsletters script, TomTom key, Spotify submission (Plugged In Houston), Vercel linked to GitHub.
+Done: Gmail newsletters script, TomTom key, Spotify submission (Plugged In Houston). Vercel project shows as linked to GitHub, but pushes to main were not auto-deploying as of Dec 5, 2026; check Settings → Git on the plugged-in project.
 1. **Reddit API key** (optional, free): at reddit.com/prefs/apps create a "script" app; Claude adds the client ID and secret as `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET`.
 
 On the phone: open https://plugged-in-six.vercel.app in Safari, Add to Home Screen, enter the passcode once there (the toolbox's in-app tab can't remember it), turn on Morning alerts, and Add to Apple Podcasts.
