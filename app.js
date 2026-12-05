@@ -591,7 +591,7 @@ function wxIcon(sky = '') {
 // Home → Main Street, coloured by how traffic compares with usual.
 function renderRoute(t, label) {
   if (!t) { $('#driveRoute').hidden = true; return; }
-  const level = t.delayMinutes >= 8 || t.incidents?.some((i) => i.severity >= 3) ? 'bad' : t.delayMinutes >= 3 ? 'slow' : 'ok';
+  const level = t.delayMinutes >= 8 || t.incidents?.some((i) => i.delayMin >= 5) ? 'bad' : t.delayMinutes >= 3 ? 'slow' : 'ok';
   const word = { ok: 'Normal traffic', slow: `${t.delayMinutes} min slower`, bad: `${t.delayMinutes} min slower` }[level];
   const inc = t.incidents?.[0];
   $('#driveRoute').className = `route route-${level}`;
@@ -624,7 +624,7 @@ async function loadTraffic() {
   const inc = t.incidents?.[0];
   const text = `Right now: ${t.minutes} min ${t.home ? 'home' : 'to work'}, ${t.delayMinutes >= 3 ? `${t.delayMinutes} min slower than usual` : 'normal traffic'}${inc ? `. ${inc.kind[0].toUpperCase()}${inc.kind.slice(1)}${inc.road ? ` on ${inc.road}` : ''}` : ''}`;
   el.textContent = text; car.textContent = text;
-  el.classList.toggle('slow', t.delayMinutes >= 8 || Boolean(inc && inc.severity >= 3));
+  el.classList.toggle('slow', t.delayMinutes >= 8 || Boolean(inc && inc.delayMin >= 5));
   car.classList.toggle('slow', el.classList.contains('slow'));
   el.hidden = true; car.hidden = false;
   renderRoute(t, 'Right now');
