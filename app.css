@@ -479,7 +479,7 @@ body.car-on{overflow:hidden}
 
 /* morning spark */
 .spark{margin:8px 0 18px}
-.spk-row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;margin:0 -20px;padding:4px 20px 8px;scrollbar-width:none}
+.spk-row{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;margin:0 -20px;padding:4px 20px 8px;scrollbar-width:none}
 .spk-row::-webkit-scrollbar{display:none}
 .spk{flex:none;width:min(82%,340px);scroll-snap-align:start;border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:8px}
 .spk-k{font-size:12.5px;font-weight:700;opacity:.75}
@@ -523,3 +523,5 @@ body.car-on{overflow:hidden}
 .reddit-list a::before{content:counter(rd);grid-row:span 2;font:800 20px/1.2 var(--ui);color:#FF5700}
 .rd-title{font-size:15.5px;font-weight:600;line-height:1.35}
 .rd-meta{display:flex;gap:10px;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
+.spk-src{font-weight:500;font-style:italic;opacity:.85}
+.spk-why{font-weight:700;font-size:14.5px!important;color:#FFC79A}
