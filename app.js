@@ -10,9 +10,8 @@ const store = {
 const CAT_COLOR = { top: 'var(--c-top)', politics: 'var(--c-politics)', houston: 'var(--c-houston)', tech: 'var(--c-tech)', money: 'var(--c-money)', culture: 'var(--c-culture)', sports: 'var(--c-sports)' };
 const CAT_LABEL = { top: 'Top Stories', politics: 'Politics', houston: 'Houston', tech: 'Tech & AI', money: 'Money', culture: 'Pop Culture', sports: 'Sports' };
 const CATS = [['all', 'All'], ['top', 'Top'], ['politics', 'Politics'], ['houston', 'Houston'], ['tech', 'Tech & AI'], ['money', 'Money'], ['culture', 'Culture'], ['sports', 'Sports']];
-const VOICES = [['gemini-aoede', 'Warm voices (with credit)'], ['openai-nova', 'Standard voices']];
 const SPEEDS = [1, 1.15, 1.3, 1.5];
-const COUNTS = [[10, '10 stories, about 20 min'], [14, '14 stories, about 30 min'], [18, '18 stories, about 40 min'], [22, '22 stories, about 50 min']];
+const COUNTS = [[10, '10 stories, about 20 min'], [14, '14 stories, about 25 min'], [18, '18 stories, about 30 min'], [22, '22 stories, about 40 min']];
 const HOST = { maya: 'Maya', theo: 'Theo' };
 
 let briefing = null;
@@ -581,9 +580,6 @@ $('#quizBtn').addEventListener('click', () => { quizScore = 0; quizN = 0; quizQu
 
 /* ---------------- settings ---------------- */
 function renderSettings() {
-  const v = store.get('voice', 'gemini-aoede');
-  $('#voiceSeg').innerHTML = VOICES.map(([id, l]) => `<button type="button" class="${v === id ? 'is-on' : ''}" data-v="${id}">${l}</button>`).join('');
-  $$('#voiceSeg button').forEach((b) => b.addEventListener('click', () => { store.set('voice', b.dataset.v); renderSettings(); savePrefs({ voice: b.dataset.v }); }));
   const c = store.get('count', 14);
   $('#countSeg').innerHTML = COUNTS.map(([n, l]) => `<button type="button" class="${c === n ? 'is-on' : ''}" data-c="${n}">${l}</button>`).join('');
   $$('#countSeg button').forEach((b) => b.addEventListener('click', () => { store.set('count', +b.dataset.c); renderSettings(); savePrefs({ count: +b.dataset.c }); }));
@@ -599,14 +595,14 @@ async function savePrefs(patch) {
   } catch { toast('That setting didn’t save. Try again.'); }
 }
 async function loadPrefs() {
-  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); store.set('voice', d.prefs.voice); renderSettings(); } } catch {}
+  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); renderSettings(); } } catch {}
 }
 $('#autoOffline').addEventListener('change', (e) => store.set('autoOffline', e.target.checked));
 $('#downloadNow').addEventListener('click', () => cacheAudio(true));
 async function buildNow(btn) {
-  btn.disabled = true; $('#buildMsg').textContent = 'Building today’s show. This takes about five minutes; you can keep using the app.';
+  btn.disabled = true; $('#buildMsg').textContent = 'Building today’s show. This takes about seven minutes. It keeps going even if you close the app.';
   try {
-    const r = await fetch('/api/build', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'full', voice: store.get('voice', 'gemini-aoede'), count: store.get('count', 14) }) });
+    const r = await fetch('/api/build', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'full', count: store.get('count', 14) }) });
     const d = await r.json();
     if (!d.ok) throw new Error(d.error);
     $('#buildMsg').textContent = `Built: ${d.stories} stories, ${mins(d.totalSeconds)} minutes.`;
