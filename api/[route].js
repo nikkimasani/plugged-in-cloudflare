@@ -12,6 +12,7 @@ const routes = {
   watchdog: () => import('../lib/handlers/watchdog.js'),
   push: () => import('../lib/handlers/push.js'),
   podcast: () => import('../lib/handlers/podcast.js'),
+  show: () => import('../lib/handlers/podcast.js'),
   newsletters: () => import('../lib/handlers/newsletters.js'),
 };
 
@@ -19,7 +20,7 @@ export default async function handler(req, res) {
   const name = String(req.query?.route || '').replace(/\.js$/, '');
   const load = Object.hasOwn(routes, name) ? routes[name] : null;
   if (!load) return res.status(404).json({ ok: false, error: 'Unknown API route' });
-  if (req.query) delete req.query.route;
+  if (req.query) { req.query.__route = name; delete req.query.route; }
   const mod = await load();
   return mod.default(req, res);
 }

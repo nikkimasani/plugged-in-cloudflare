@@ -23,6 +23,7 @@ Both are listed as cards in Nikki's Toolbox.
   - *CarPlay Now Playing* (the web app): each story's title, section, host, "3 of 18", and its photo or section artwork; the progress bar covers the current story; steering-wheel next/previous skip stories.
   - *Apple Podcasts* (the full CarPlay app): a private feed at `/api/podcast?k=…` (Settings → Listen in the car → Add to Apple Podcasts). Each day's episode downloads on its own, and the MP3 carries ID3 chapters (one per story, with its photo), so the car screen lists every story to tap. Works with Siri and offline.
   - *Car mode* in the app: a black full-screen player with 96–132 px buttons for a phone mount, keeps the screen awake, landscape layout included.
+- **Public edition, Plugged In Houston** (for Spotify and other podcast apps): built after each show from the same stories, at `/api/show`. It has a generic intro and sign-off (no name), and leaves out the drive segment, the Lightning Round, the word game, anything sourced from newsletters, and outlet photos. Every story's sources are credited in the episode notes, and the notes say the hosts are AI voices. Public audio is kept for 45 days. `PODCAST_EMAIL` sets the owner email shown in the feed (default nikkimasani@gmail.com). `GET /api/build?mode=public&key=…` rebuilds only the public edition.
 - **Read mode**: a photo-led home screen (section bubbles, a swipeable top-stories carousel, "More for you" rows). Each article has a quick summary, **The rundown** (4–6 detailed bullets, for reading only), "Lost me? Say it simpler", the full story, why it matters, the level-up word and sources. Text size, light/sepia/dark themes and serif/sans are under **Aa**.
 - **Saved**: bookmark any story to read later; it stays after the day's show changes.
 - **Skim**: stories as swipeable full-screen cards.
@@ -70,6 +71,7 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `POST /api/speak` | passcode | Audio for a live-feed item (cached) |
 | `GET/POST /api/prefs` | read open, change with passcode | Stories per show, weekend show, her mix |
 | `GET /api/podcast?k=TOKEN` | secret link | Private podcast RSS (token derived from the passcode and cron secret) |
+| `GET /api/show` | open | Public podcast RSS (Plugged In Houston) |
 | `GET /api/podcast?info=1` | passcode | The feed link for Settings |
 | `GET/POST /api/push` | key open, subscribe with passcode | Morning alerts |
 | `GET/POST /api/newsletters` | `INBOX_KEY` | Newsletters from the Gmail script |
