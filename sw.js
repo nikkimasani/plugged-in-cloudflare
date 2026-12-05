@@ -1,8 +1,8 @@
 // Plugged In service worker: app shell offline, and today's audio served from
 // the phone (with byte ranges, which iOS needs for <audio>).
-const SHELL = 'pi-shell-v15';
+const SHELL = 'pi-shell-v16';
 const AUDIO = 'pi-audio-v1';
-const SHELL_FILES = ['/', '/app.js', '/app.css', '/manifest.webmanifest', '/icons/logo.svg', '/icons/icon-192.png', '/icons/icon-512.png', ...['top', 'politics', 'houston', 'tech', 'money', 'culture', 'sports', 'intro', 'drive', 'lightning', 'outro'].map((a) => `/icons/art/${a}.jpg`)];
+const SHELL_FILES = ['/', '/app.js', '/app.css', '/manifest.webmanifest', '/words5.json', '/icons/logo.svg', '/icons/icon-192.png', '/icons/icon-512.png', ...['top', 'politics', 'houston', 'tech', 'money', 'culture', 'sports', 'intro', 'drive', 'lightning', 'outro'].map((a) => `/icons/art/${a}.jpg`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));

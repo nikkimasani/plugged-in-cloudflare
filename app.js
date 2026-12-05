@@ -872,9 +872,14 @@ function renderGames() {
     }
     out.push(`<article class="game game-trivia"><div class="game-head"><h3>Trivia</h3><button class="mini-listen" type="button" data-listen="trivia" aria-label="Hear trivia in the show">${playSvg}</button></div>${inner}</article>`);
   }
+  if (g.word?.answer) out.push(wordCard(g.word));
   if (g.mystery) out.push(mysteryCard(g.mystery, date));
   box.innerHTML = out.join('');
 
+  $$('[data-wk]').forEach((b) => b.addEventListener('click', () => wordKey(b.dataset.wk)));
+  $('#wpHint')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.hint = true; store.set(`word.${w.answer}`, st); renderGames(); });
+  $('#wpGiveUp')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.done = true; store.set(`word.${w.answer}`, st); renderGames(); });
+  if (briefing?.games?.word) loadWords();
   $('#jokeShow')?.addEventListener('click', () => { store.set(`joke.${date}`, true); renderGames(); });
   $('#riddleShow')?.addEventListener('click', () => { store.set(`riddle.${date}`, true); renderGames(); });
   $$('.game-trivia .opt').forEach((b) => b.addEventListener('click', () => {
@@ -887,6 +892,63 @@ function renderGames() {
   $$('#games [data-accuse]').forEach((b) => b.addEventListener('click', () => { store.set(`accuse.${b.dataset.case}`, Number(b.dataset.accuse)); renderGames(); }));
   $$('#games .mini-listen').forEach((b) => b.addEventListener('click', () => listenTo(b.dataset.listen)));
 }
+/* ---------------- word puzzle ---------------- */
+// Guess the five-letter word in six tries. Green: right spot. Amber: in the word.
+let WORDS = null;
+async function loadWords() {
+  if (WORDS) return WORDS;
+  try { const t = await (await fetch('/words5.json')).json(); WORDS = new Set(t.match(/.{5}/g)); } catch { WORDS = new Set(); }
+  return WORDS;
+}
+function scoreGuess(guess, answer) {
+  const res = Array(5).fill('miss'), left = {};
+  for (let i = 0; i < 5; i++) { if (guess[i] === answer[i]) res[i] = 'hit'; else left[answer[i]] = (left[answer[i]] || 0) + 1; }
+  for (let i = 0; i < 5; i++) if (res[i] !== 'hit' && left[guess[i]]) { res[i] = 'near'; left[guess[i]]--; }
+  return res;
+}
+const wordState = (w) => store.get(`word.${w.answer}`, { guesses: [], cur: '', hint: false, done: false });
+function wordCard(w) {
+  const st = wordState(w);
+  const won = st.guesses.includes(w.answer);
+  const rows = Array.from({ length: 6 }, (_, r) => {
+    const g = st.guesses[r];
+    if (g) { const sc = scoreGuess(g, w.answer); return `<div class="wp-row">${[...g].map((c, i) => `<span class="wp-cell ${sc[i]}">${c}</span>`).join('')}</div>`; }
+    const cur = r === st.guesses.length && !st.done ? st.cur : '';
+    return `<div class="wp-row${r === st.guesses.length && !st.done ? ' wp-active' : ''}">${Array.from({ length: 5 }, (_, i) => `<span class="wp-cell${cur[i] ? ' typed' : ''}">${cur[i] || ''}</span>`).join('')}</div>`;
+  }).join('');
+  const keyState = {};
+  const rank = { miss: 1, near: 2, hit: 3 };
+  st.guesses.forEach((g) => scoreGuess(g, w.answer).forEach((v, i) => { const c = g[i]; if (!keyState[c] || rank[v] > rank[keyState[c]]) keyState[c] = v; }));
+  const kb = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((row, ri) => `<div class="wp-kr">${ri === 2 ? '<button type="button" class="wp-k wide" data-wk="enter">Enter</button>' : ''}${[...row].map((c) => `<button type="button" class="wp-k ${keyState[c] || ''}" data-wk="${c}">${c}</button>`).join('')}${ri === 2 ? '<button type="button" class="wp-k wide" data-wk="back" aria-label="Delete">⌫</button>' : ''}</div>`).join('');
+  const end = st.done ? `<div class="verdict ${won ? 'win' : ''}"><strong>${won ? `Got it in ${st.guesses.length}.` : `The word was ${w.answer.toUpperCase()}.`}</strong>${w.why ? `<p>${esc(w.why)}</p>` : ''}</div>` : '';
+  return `<article class="game game-word">
+    <div class="game-head"><h3>Five letters</h3><span class="wp-count">${st.done ? '' : `${6 - st.guesses.length} tries left`}</span></div>
+    <div class="wp-grid" aria-label="Your guesses">${rows}</div>
+    <p class="wp-msg" id="wpMsg" role="status"></p>
+    ${st.done ? end : `${kb}<div class="wp-foot">${st.hint ? `<p class="wp-hint">Hint: ${esc(w.hint)}</p>` : '<button class="link-btn" type="button" id="wpHint">Need a hint?</button>'}<button class="link-btn" type="button" id="wpGiveUp">Show me</button></div>`}
+  </article>`;
+}
+async function wordKey(k) {
+  const w = briefing?.games?.word; if (!w?.answer) return;
+  const st = wordState(w); if (st.done) return;
+  const msg = (t) => { const el = $('#wpMsg'); if (el) { el.textContent = t; clearTimeout(wordKey._t); wordKey._t = setTimeout(() => { el.textContent = ''; }, 1800); } };
+  if (k === 'back') st.cur = st.cur.slice(0, -1);
+  else if (k === 'enter') {
+    if (st.cur.length < 5) return msg('Five letters, please.');
+    const words = await loadWords();
+    if (words.size && !words.has(st.cur) && st.cur !== w.answer) return msg('Not in the word list.');
+    st.guesses.push(st.cur); st.cur = '';
+    if (st.guesses.includes(w.answer) || st.guesses.length >= 6) st.done = true;
+  } else if (/^[a-z]$/.test(k) && st.cur.length < 5) st.cur += k;
+  store.set(`word.${w.answer}`, st); renderGames();
+}
+document.addEventListener('keydown', (e) => {
+  if (!$('.game-word') || e.metaKey || e.ctrlKey || e.altKey || /input|textarea/i.test(document.activeElement?.tagName || '') || $('dialog[open]')) return;
+  if ($('.game-word').closest('[hidden]')) return;
+  const k = e.key === 'Enter' ? 'enter' : e.key === 'Backspace' ? 'back' : e.key.toLowerCase();
+  if (k === 'enter' || k === 'back' || /^[a-z]$/.test(k)) { e.preventDefault(); wordKey(k); }
+});
+
 function mysteryCard(m, date) {
   const key = m.type === 'case' ? m.id : `minute-${date}`;
   const pick = store.get(`accuse.${key}`, null);
