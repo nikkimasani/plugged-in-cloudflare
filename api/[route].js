@@ -15,6 +15,7 @@ const routes = {
   show: () => import('../lib/handlers/podcast.js'),
   newsletters: () => import('../lib/handlers/newsletters.js'),
   commute: () => import('../lib/handlers/commute.js'),
+  ticker: () => import('../lib/handlers/ticker.js'),
   morning: () => import('../lib/handlers/morning.js'),
 };
 

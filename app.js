@@ -147,6 +147,7 @@ const readSet = () => new Set(store.get(`read.${briefing?.date}`, []));
 function markRead(id) { if (!briefing) return; const r = readSet(); r.add(id); store.set(`read.${briefing.date}`, [...r]); renderBubbles(); }
 
 function renderToday(data) {
+  setTimeout(() => { if (document.querySelector('#view-words.is-active')) renderGames(); }, 0);
   const now = new Date();
   $('#dateline').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const b = briefing;
@@ -162,17 +163,35 @@ function renderToday(data) {
 
   // Featured carousel: the first three stories.
   const feats = stories.slice(0, 3);
-  $('#featured').innerHTML = feats.map((s) => `
-    <article class="feat" data-story="${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}" tabindex="0" aria-label="${esc(s.headline)}">
-      <div class="feat-img" style="background-image:${cssUrl(s.image)}"></div>
-      <div class="feat-body">
+  const heard = heardSet();
+  $('#featured').innerHTML = feats.map((s, i) => {
+    const readMin = Math.max(1, Math.round(String(s.full || '').split(/\s+/).length / 220));
+    const host = s.host ? HOST[s.host] : null;
+    const srcs = [...new Set((s.sources || []).map((x) => x.name))];
+    return `
+    <article class="feat ${s.image ? '' : 'feat-art'}" data-story="${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}" tabindex="0" aria-label="${esc(s.headline)}">
+      <div class="feat-img" style="background-image:${cssUrl(s.image || `/icons/art/${s.cat || 'top'}.jpg`)}"></div>
+      <div class="feat-top">
         <span class="pill">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>
+        <span class="feat-count">${i + 1}<small>/${feats.length}</small></span>
+      </div>
+      <div class="feat-body">
+        ${i === 0 ? '<span class="feat-kicker">Top story</span>' : ''}
         <h2>${esc(s.headline)}</h2>
         <p>${esc(s.gist)}</p>
-        <div class="feat-meta"><span>${esc(s.sources?.[0]?.name || '')}, ${mins(s.audio?.seconds)} min</span>
-          ${b.full?.url || s.audio?.url ? `<button class="feat-listen" type="button" data-listen="${s.id}">${playSvg}Listen</button>` : ''}</div>
+        <div class="feat-foot">
+          ${host ? `<span class="host-chip host-${s.host}" title="Read by ${host}"><i>${host[0]}</i>${host}</span>` : ''}
+          <span class="feat-stat">${readMin} min read</span>
+          <span class="feat-stat">${mins(s.audio?.seconds) || 1} min listen</span>
+        </div>
+        <div class="feat-actions">
+          ${b.full?.url || s.audio?.url ? `<button class="feat-listen" type="button" data-listen="${s.id}">${playSvg}<span>Listen</span><i class="eq" aria-hidden="true"><b></b><b></b><b></b></i></button>` : ''}
+          <button class="feat-save" type="button" data-save="${s.id}" aria-label="Save for later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg></button>
+        </div>
+        ${heard.has(s.id) ? '<span class="feat-heard">Heard</span>' : ''}
       </div>
-    </article>`).join('');
+    </article>`;
+  }).join('');
   $('#featuredDots').innerHTML = feats.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('');
   const fe = $('#featured');
   fe.onscroll = () => {
@@ -255,7 +274,7 @@ function bindStoryHandles(root) {
 
 function listenTo(id) {
   const q = buildQueue();
-  const idx = q.findIndex((x) => x.storyId === id);
+  const idx = q.findIndex((x) => x.storyId === id || x.id === id);
   if (idx >= 0) { startBriefing(idx, 0); return; }
   const s = findStory(id);
   if (s?.audio?.url) { queueKind = 'single'; fullMode = false; queue = [{ id, title: s.headline, kicker: 'Saved story', url: s.audio.url }]; playAt(0); }
@@ -368,7 +387,10 @@ function buildQueue() {
     if (id === 'intro') return { title: 'Good morning', kicker: 'Cold open with Maya' };
     if (id === 'drive') return { title: b.weekend ? 'Weekend weather' : 'Your drive', kicker: b.weekend ? 'Weather with Maya' : 'Weather and roads with Maya' };
     if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
-    if (id === 'outro') return { title: 'Word game and sign-off', kicker: 'Closing with Maya' };
+    if (id === 'trivia') return { title: 'Trivia', kicker: 'News quiz with Theo' };
+    if (id === 'scoreboard') return { title: 'Houston scoreboard', kicker: 'Scores with Theo' };
+    if (id === 'mystery') return { title: b.games?.mystery?.title || (b.weekend ? 'Two-minute mystery' : 'The case'), kicker: b.weekend ? 'Two-minute mystery with Maya' : `The case, day ${b.games?.mystery?.day || ''} with Maya` };
+    if (id === 'outro') return { title: 'Riddle answer and sign-off', kicker: 'Closing with Maya' };
     const idx = b.stories.findIndex((s) => s.id === id);
     const s = b.stories[idx];
     return { title: s?.headline || '', kicker: `${s?.catLabel || ''}${s?.host ? ` with ${HOST[s.host]}` : ''}`, storyId: id };
@@ -505,6 +527,77 @@ if ('mediaSession' in navigator) {
   set('seekto', (e) => { if (e.seekTime != null) audio.currentTime = (fullMode && queueKind === 'briefing' ? queue[qIndex].start : 0) + e.seekTime; });
 }
 
+/* ---------------- ticker ---------------- */
+// Scores (Houston first) and the latest headlines, refreshed every minute.
+function gameChip(g) {
+  const [a, h] = g.teams;
+  const t = (x) => `<span class="tk-team ${x.hou ? 'hou' : ''} ${g.state === 'post' && x.winner ? 'won' : ''}">${x.rank ? `<sup>${x.rank}</sup>` : ''}${esc(x.abbr || x.name)}${g.state !== 'pre' ? ` <b>${esc(x.score ?? '')}</b>` : ''}</span>`;
+  return `<span class="tk-game ${g.state === 'in' ? 'is-live' : ''}"><em class="tk-league">${esc(g.league)}</em>${t(a)}${t(h)}<span class="tk-status">${esc(g.state === 'pre' ? new Date(g.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) : g.detail)}</span></span>`;
+}
+async function loadTicker() {
+  try {
+    const d = await (await fetch('/api/ticker', { cache: 'no-store' })).json();
+    if (!d.ok) return;
+    const items = [
+      ...d.games.map(gameChip),
+      ...d.headlines.map((h) => `<a class="tk-head" href="${esc(h.link)}" target="_blank" rel="noopener" style="--cat:${CAT_COLOR[h.cat] || 'var(--accent)'}"><i></i>${esc(h.title)}</a>`),
+    ];
+    if (!items.length) { $('#ticker').hidden = true; return; }
+    const html = items.join('<span class="tk-sep" aria-hidden="true"></span>');
+    const track = $('#tickerTrack');
+    track.innerHTML = `<div class="tk-run">${html}</div><div class="tk-run" aria-hidden="true">${html}</div>`;
+    track.style.setProperty('--dur', `${Math.max(30, items.length * 6)}s`);
+    const live = d.games.some((g) => g.state === 'in');
+    $('#tickerBadge').classList.toggle('is-live', live);
+    $('#tickerBadge').lastChild.textContent = live ? 'Live' : d.games.length ? 'Scores' : 'News';
+    $('#ticker').hidden = false;
+  } catch {}
+}
+$('#ticker').addEventListener('click', (e) => { if (!e.target.closest('a')) $('#ticker').classList.toggle('paused'); });
+setTimeout(loadTicker, 800);
+setInterval(() => { if (document.visibilityState === 'visible') loadTicker(); }, 60e3);
+
+/* ---------------- drive card graphics ---------------- */
+const cap = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase());
+// Small hand-drawn weather icons; the sky words come from the forecast.
+function wxIcon(sky = '') {
+  const k = sky.toLowerCase();
+  const sun = '<circle cx="24" cy="22" r="8" class="wx-sun"/><g class="wx-rays">' + [0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<line x1="24" y1="8" x2="24" y2="4" transform="rotate(${a} 24 22)"/>`).join('') + '</g>';
+  const cloud = (x = 0, y = 0) => `<path class="wx-cloud" transform="translate(${x} ${y})" d="M14 38h22a8 8 0 0 0 0-16 11 11 0 0 0-21-2 8 8 0 0 0-1 18z"/>`;
+  const drops = '<g class="wx-rain"><line x1="18" y1="42" x2="16" y2="47"/><line x1="26" y1="42" x2="24" y2="47"/><line x1="34" y1="42" x2="32" y2="47"/></g>';
+  const bolt = '<path class="wx-bolt" d="M27 36l-5 8h4l-2 6 7-9h-4l2-5z"/>';
+  const flakes = '<g class="wx-snow"><circle cx="18" cy="45" r="1.6"/><circle cx="26" cy="47" r="1.6"/><circle cx="34" cy="45" r="1.6"/></g>';
+  const fog = '<g class="wx-fog"><line x1="10" y1="40" x2="38" y2="40"/><line x1="14" y1="45" x2="42" y2="45"/></g>';
+  let body;
+  if (/thunder/.test(k)) body = cloud(0, -4) + bolt;
+  else if (/snow|sleet|freezing/.test(k)) body = cloud(0, -4) + flakes;
+  else if (/rain|drizzle|shower/.test(k)) body = cloud(0, -4) + drops;
+  else if (/fog/.test(k)) body = cloud(0, -6) + fog;
+  else if (/partly|mostly clear/.test(k)) body = `<g transform="translate(-4 -4)">${sun}</g>` + cloud(4, 4);
+  else if (/cloud/.test(k)) body = cloud(-4, -2) + cloud(6, 4);
+  else body = `<g transform="translate(0 2)">${sun}</g>`;
+  return `<svg viewBox="0 0 52 52">${body}</svg>`;
+}
+// Home → Main Street, coloured by how traffic compares with usual.
+function renderRoute(t, label) {
+  if (!t) { $('#driveRoute').hidden = true; return; }
+  const level = t.delayMinutes >= 8 || t.incidents?.some((i) => i.severity >= 3) ? 'bad' : t.delayMinutes >= 3 ? 'slow' : 'ok';
+  const word = { ok: 'Normal traffic', slow: `${t.delayMinutes} min slower`, bad: `${t.delayMinutes} min slower` }[level];
+  const inc = t.incidents?.[0];
+  $('#driveRoute').className = `route route-${level}`;
+  $('#driveRoute').innerHTML = `
+    <svg viewBox="0 0 320 44" preserveAspectRatio="none" aria-hidden="true">
+      <line x1="10" y1="22" x2="306" y2="22" class="route-base"/>
+      <line x1="10" y1="22" x2="306" y2="22" class="route-live"/>
+      ${inc ? '<circle cx="168" cy="22" r="6" class="route-inc"/>' : ''}
+      <circle cx="10" cy="22" r="6" class="route-home"/>
+      <path d="M306 8a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8z" class="route-pin"/>
+    </svg>
+    <div class="route-labels"><span>Home</span><strong>${t.minutes} min</strong><span>Main St</span></div>
+    <p class="route-note">${label}: ${word}${t.arrive ? `, there by ${t.arrive}` : ''}${inc ? `. ${cap(inc.kind)}${inc.road ? ` on ${inc.road}` : ''}` : ''}</p>`;
+  $('#driveRoute').hidden = false;
+}
+
 /* ---------------- live traffic to work ---------------- */
 // Weekday mornings (4 to 9 AM Houston time): live drive time on the drive card
 // and in car mode, refreshed every 3 minutes while the app is open.
@@ -522,7 +615,8 @@ async function loadTraffic() {
   el.textContent = text; car.textContent = text;
   el.classList.toggle('slow', t.delayMinutes >= 8 || Boolean(inc && inc.severity >= 3));
   car.classList.toggle('slow', el.classList.contains('slow'));
-  el.hidden = false; car.hidden = false;
+  el.hidden = true; car.hidden = false;
+  renderRoute(t, 'Right now');
 }
 setTimeout(loadTraffic, 1500);
 setInterval(() => { if (document.visibilityState === 'visible') loadTraffic(); }, 3 * 60e3);
@@ -595,8 +689,14 @@ function renderDriveCard() {
   if (p && total) $('#playDriveMeta').textContent = `${mins(p.abs)} of ${mins(total)} min in, ${mins(total - p.abs)} min to go`;
   $('#startOver').hidden = !p;
   const d = briefing.drive;
-  $('#driveWx').textContent = d?.line || '';
-  $('#driveWx').hidden = !d?.line;
+  const wx = d?.wx;
+  $('#driveCond').hidden = !wx?.drive && !d?.line;
+  if (wx?.drive) {
+    $('#driveWxIcon').innerHTML = wxIcon(wx.drive.sky);
+    $('#driveTemp').textContent = `${wx.drive.temp}°`;
+    $('#driveWx').textContent = `${cap(wx.drive.sky)} at 6:30, high ${wx.high}°, ${wx.rainChance}% chance of rain`;
+  } else { $('#driveWxIcon').innerHTML = wxIcon(''); $('#driveTemp').textContent = ''; $('#driveWx').textContent = d?.line || ''; }
+  if (!briefing.weekend && d?.trip) renderRoute(d.trip, 'Expected at 6:30');
   $('#driveAlert').textContent = d?.alerts?.length ? d.alerts.map((a) => a.event).join(', ') : '';
   $('#driveAlert').hidden = !d?.alerts?.length;
 }
@@ -711,7 +811,72 @@ function collectWords(stories, date) {
 const BOX_DAYS = [0, 1, 3, 7, 14, 30];
 const dueWords = (words = store.get('words', [])) => words.filter((w) => (w.due || 0) <= Date.now());
 function strengthDots(box = 0) { return `<span class="dots-strength" aria-label="Strength ${box} of 5">${[1, 2, 3, 4, 5].map((n) => `<i class="${n <= box ? 'on' : ''}"></i>`).join('')}</span>`; }
+/* ---------------- play: riddle, trivia, mystery ---------------- */
+function renderGames() {
+  const g = briefing?.games || {};
+  const date = briefing?.date || '';
+  const box = $('#games');
+  if (!briefing) { box.innerHTML = ''; return; }
+  const out = [];
+  if (g.riddle) {
+    const shown = store.get(`riddle.${date}`, false);
+    out.push(`<article class="game game-riddle">
+      <div class="game-head"><h3>Today’s riddle</h3><button class="mini-listen" type="button" data-listen="intro" aria-label="Hear it in the show">${playSvg}</button></div>
+      <p class="game-q">${esc(g.riddle.q)}</p>
+      ${shown ? `<p class="game-a">${esc(g.riddle.a)}</p>` : '<button class="btn" type="button" id="riddleShow">Show the answer</button>'}
+      <p class="hint">Maya asks it at the top of the show and answers it at the end.</p>
+    </article>`);
+  }
+  if (g.trivia?.questions?.length) {
+    const st = store.get(`trivia.${date}`, { i: 0, score: 0, done: false, picks: [] });
+    const qs = g.trivia.questions;
+    let inner;
+    if (st.done) inner = `<p class="game-score"><strong>${st.score} of ${qs.length}</strong> ${st.score === qs.length ? 'Perfect. You’re plugged in.' : st.score >= qs.length - 1 ? 'So close.' : 'Tomorrow’s another round.'}</p><button class="link-btn" type="button" id="triviaReset">Play again</button>`;
+    else {
+      const q = qs[st.i]; const picked = st.picks[st.i];
+      inner = `<p class="game-step">Question ${st.i + 1} of ${qs.length}</p><p class="game-q">${esc(q.q)}</p>
+        <div class="game-opts">${q.options.map((o, k) => `<button type="button" class="opt ${picked != null ? (k === q.answer ? 'right' : k === picked ? 'wrong' : '') : ''}" data-k="${k}" ${picked != null ? 'disabled' : ''}><span>${'ABCD'[k]}</span>${esc(o)}</button>`).join('')}</div>
+        ${picked != null ? `<p class="game-why">${esc(q.why)}</p><button class="btn" type="button" id="triviaNext">${st.i === qs.length - 1 ? 'See my score' : 'Next question'}</button>` : ''}`;
+    }
+    out.push(`<article class="game game-trivia"><div class="game-head"><h3>News trivia</h3><button class="mini-listen" type="button" data-listen="trivia" aria-label="Hear trivia in the show">${playSvg}</button></div>${inner}</article>`);
+  }
+  if (g.mystery) out.push(mysteryCard(g.mystery, date));
+  box.innerHTML = out.join('');
+
+  $('#riddleShow')?.addEventListener('click', () => { store.set(`riddle.${date}`, true); renderGames(); });
+  $$('.game-trivia .opt').forEach((b) => b.addEventListener('click', () => {
+    const st = store.get(`trivia.${date}`, { i: 0, score: 0, done: false, picks: [] });
+    const k = Number(b.dataset.k); st.picks[st.i] = k; if (k === g.trivia.questions[st.i].answer) st.score++;
+    store.set(`trivia.${date}`, st); renderGames();
+  }));
+  $('#triviaNext')?.addEventListener('click', () => { const st = store.get(`trivia.${date}`); if (st.i >= g.trivia.questions.length - 1) st.done = true; else st.i++; store.set(`trivia.${date}`, st); renderGames(); });
+  $('#triviaReset')?.addEventListener('click', () => { store.set(`trivia.${date}`, null); renderGames(); });
+  $$('#games [data-accuse]').forEach((b) => b.addEventListener('click', () => { store.set(`accuse.${b.dataset.case}`, Number(b.dataset.accuse)); renderGames(); }));
+  $$('#games .mini-listen').forEach((b) => b.addEventListener('click', () => listenTo(b.dataset.listen)));
+}
+function mysteryCard(m, date) {
+  const key = m.type === 'case' ? m.id : `minute-${date}`;
+  const pick = store.get(`accuse.${key}`, null);
+  const solved = m.type === 'minute' ? pick != null : m.final;
+  const avatar = (name, i) => `<i class="sus-av sus-${i}">${esc(String(name).trim()[0] || '?')}</i>`;
+  const suspects = m.type === 'case'
+    ? m.suspects.map((x, i) => `<button type="button" class="sus ${pick === i ? 'picked' : ''} ${solved && i === m.culprit ? 'guilty' : ''}" data-accuse="${i}" data-case="${esc(key)}" ${solved ? 'disabled' : ''}>${avatar(x.name, i)}<span><strong>${esc(x.name)}</strong><small>${esc(x.role)}</small><small class="sus-motive">Motive: ${esc(x.motive)}</small></span></button>`).join('')
+    : m.suspects.map((x, i) => `<button type="button" class="sus ${pick === i ? 'picked' : ''} ${solved && i === m.culprit ? 'guilty' : ''}" data-accuse="${i}" data-case="${esc(key)}" ${solved ? 'disabled' : ''}>${avatar(x, i)}<span><strong>${esc(x.split(/[—-]/)[0])}</strong><small>${esc(x.split(/[—-]/).slice(1).join('-').trim())}</small></span></button>`).join('');
+  const chapters = m.type === 'case' ? m.chapters.map((c, i) => `<details class="chapter" ${i === m.chapters.length - 1 ? 'open' : ''}><summary><span>Day ${i + 1}</span>${esc(c.title)}</summary><p>${esc(c.text)}</p><p class="clue">Clue: ${esc(c.clue)}</p></details>`).join('') : `<p class="case-text">${esc(m.text)}</p>`;
+  const verdict = solved ? `<div class="verdict ${pick === m.culprit ? 'win' : ''}"><strong>${pick == null ? 'The answer' : pick === m.culprit ? 'You cracked it.' : 'Not this time.'}</strong><p>${esc(m.type === 'case' ? m.solution || m.reveal : m.reveal)}</p></div>`
+    : `<p class="hint">${pick != null ? 'Accusation locked in. The reveal comes on the last day.' : m.type === 'case' ? 'Pick who you think did it. You can change your mind until the reveal.' : 'Pick who did it to see the answer.'}</p>`;
+  return `<article class="game game-case">
+    <div class="game-head"><h3>${m.type === 'case' ? 'The case' : 'Two-minute mystery'}</h3><button class="mini-listen" type="button" data-listen="mystery" aria-label="Hear it in the show">${playSvg}</button></div>
+    <h4 class="case-title">${esc(m.title)}</h4>
+    ${m.type === 'case' ? `<div class="case-days">${Array.from({ length: m.days }, (_, i) => `<i class="${i < m.day ? 'on' : ''}"></i>`).join('')}<span>Day ${m.day} of ${m.days}</span></div><p class="case-setting">${esc(m.victim)}</p>` : ''}
+    ${chapters}
+    <h5>Suspects</h5><div class="suspects">${suspects}</div>
+    ${verdict}
+  </article>`;
+}
+
 function renderWords() {
+  renderGames();
   const words = store.get('words', []);
   const due = dueWords(words).length;
   const mastered = words.filter((w) => (w.box || 0) >= 5).length;

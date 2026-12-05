@@ -27,6 +27,8 @@ Both are listed as cards in Nikki's Toolbox.
   - *Apple Podcasts* (the full CarPlay app): a private feed at `/api/podcast?k=…` (Settings → Listen in the car → Add to Apple Podcasts). Each day's episode downloads on its own, and the MP3 carries ID3 chapters (one per story, with its photo), so the car screen lists every story to tap. Works with Siri and offline.
   - *Car mode* in the app: a black full-screen player with 96–132 px buttons for a phone mount, keeps the screen awake, landscape layout included.
 - **Public edition, Plugged In Houston** (for Spotify and other podcast apps): built after each show from the same stories, at `/api/show`. It has a generic intro and sign-off (no name), and leaves out the drive segment, the Lightning Round, the word game, anything sourced from newsletters, and outlet photos. Every story's sources are credited in the episode notes, and the notes say the hosts are AI voices. Public audio is kept for 45 days. `PODCAST_EMAIL` sets the owner email shown in the feed (default nikkimasani@gmail.com). `GET /api/build?mode=public&key=…` rebuilds only the public edition.
+- **Ticker**: live scores from ESPN's public scoreboards (Houston teams first: Texans, Rockets, Astros, Dynamo, Cougars, Rice, TSU, HCU; then live and ranked games) and the latest headlines, scrolling under the Today header (tap to pause; static for reduced motion). `/api/ticker`, cached for a minute. The show adds a spoken **Houston scoreboard** after the sports block when Houston teams played.
+- **Play** (tab, and on the drive): a daily **riddle** (asked in the cold open, answered in the sign-off), **news trivia** (five questions from today's stories in the app; three on air with a ticking think pause before each answer), and a **mystery**: on weekdays a five-day case (one chapter a day with a clue, suspects and an accusation in the app, reveal on Friday; stored in `games/case-current.json`), on weekends a two-minute mystery with a think pause before the reveal. Pauses use an original ticking "think" bed and the mystery an original suspense cue, so each game stays one chapter.
 - **Read mode**: a photo-led home screen (section bubbles, a swipeable top-stories carousel, "More for you" rows). Each article has a quick summary, **The rundown** (4–6 detailed bullets, for reading only), "Lost me? Say it simpler", the full story, why it matters, the level-up word and sources. Text size, light/sepia/dark themes and serif/sans are under **Aa**.
 - **Saved**: bookmark any story to read later; it stays after the day's show changes.
 - **Skim**: stories as swipeable full-screen cards.
@@ -58,6 +60,8 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `lib/id3.js` | Writes the ID3 tag with per-story chapters and pictures |
 | `lib/handlers/podcast.js` | The private podcast feed |
 | `icons/art/`, `icons/podcast-cover.jpg` | Section and segment artwork for CarPlay and chapters, and the podcast cover |
+| `lib/scores.js` | ESPN scoreboards, Houston results |
+| `lib/games.js` | Trivia, the weekday case and the weekend mystery |
 | `lib/mp3.js` | Joins MP3 clips into one constant-bitrate file and works out chapter times |
 | `lib/store.js` | Vercel Blob storage for briefings, live snapshots and audio; deletes old audio |
 | `assets/sound/` | Original theme music, pre-rendered at every sample rate and bitrate the voices can return |
@@ -69,6 +73,7 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `GET /api/briefing[?date=YYYY-MM-DD]` | open | Today's show (or the latest one) |
 | `POST /api/build` | passcode, one rebuild every 45 minutes | "Build now" in Settings |
 | `GET /api/build?mode=full\|topup` | `CRON_SECRET` | Nightly build and morning top-up (Vercel Cron); add `&manual=1` to ignore weekend rules |
+| `GET /api/ticker` | open | Scores and headlines for the ticker |
 | `GET /api/commute` | passcode | Live drive time and incidents to work |
 | `GET /api/morning` | `CRON_SECRET` | Weather-warning and traffic alerts (cron) |
 | `GET /api/watchdog` | `CRON_SECRET` | 3:40 AM check; rebuilds and alerts if the show is missing |
