@@ -31,7 +31,7 @@ Nikki's personal news briefing. Every morning it reads the news and the newslett
 | `lib/sources.js` | Every feed, by section. Newsletters use their public web feeds |
 | `lib/feeds.js` | RSS/Atom fetch and parse, dedupe, article text extraction |
 | `lib/briefing.js` | Plan → write → voice pipeline, plus the morning top-up |
-| `lib/ai.js` | Vercel AI Gateway: `google/gemini-2.5-flash` for writing, Gemini TTS for the voice, with OpenAI TTS as the fallback |
+| `lib/ai.js` | Vercel AI Gateway: `google/gemini-2.5-flash` for writing; Fish Audio S3 Pro voices (Laura as Maya, Adrian as Theo), free endpoint first, then the regular endpoint, then OpenAI TTS |
 | `lib/store.js` | Vercel Blob storage for briefings, live snapshots and audio |
 
 API: `GET /api/briefing`, `POST /api/build` (cron uses GET with `CRON_SECRET`), `GET /api/live`, `POST /api/speak`, `GET /api/sources` (feed health), `GET /api/health`.
@@ -47,7 +47,7 @@ API: `GET /api/briefing`, `POST /api/build` (cron uses GET with `CRON_SECRET`), 
 
 ## Cost
 
-At about 30 minutes of audio a day it costs roughly $0.40–0.60 a day in AI Gateway usage, mostly for the voice. Rebuilds from the app are limited to one every 45 minutes.
+Fish Audio S3 Pro is listed at no cost on AI Gateway, so a daily show costs a few cents (story writing only). Audio older than 7 days is deleted automatically. Rebuilds from the app are limited to one every 45 minutes.
 
 ## Keeping the two copies in sync
 
