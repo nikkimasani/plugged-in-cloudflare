@@ -515,3 +515,11 @@ body.car-on{overflow:hidden}
 .hh p{margin:0;font-size:15px;line-height:1.45}
 .hh .hh-where{font-size:13.5px;opacity:.8}
 .hh .link-btn{align-self:flex-start;color:#FFC2CF;padding:4px 0}
+
+/* reddit */
+.reddit-list{list-style:none;margin:6px 0 0;padding:0;counter-reset:rd}
+.reddit-list li{counter-increment:rd;border-bottom:1px solid var(--line)}
+.reddit-list a{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 10px;padding:12px 0;color:inherit;text-decoration:none}
+.reddit-list a::before{content:counter(rd);grid-row:span 2;font:800 20px/1.2 var(--ui);color:#FF5700}
+.rd-title{font-size:15.5px;font-weight:600;line-height:1.35}
+.rd-meta{display:flex;gap:10px;font-size:12.5px;color:var(--muted);flex-wrap:wrap}

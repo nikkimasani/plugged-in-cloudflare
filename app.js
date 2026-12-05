@@ -218,6 +218,7 @@ function renderToday(data) {
   updateDriveProgress();
   renderDriveCard();
 
+  renderReddit();
   $('#sparkWrap').innerHTML = happyHourHTML(b.edition === 'pm' ? b.games?.happyHour : null) + sparkHTML(b.games?.spark);
 
   // More for you.
@@ -270,6 +271,14 @@ function rowHTML(s, { removable = false } = {}) {
       </span>
     </div>
   </article>`;
+}
+
+function renderReddit() {
+  const el = $('#redditWrap'); if (!el) return;
+  const list = (live || store.get('liveCache', null))?.reddit || [];
+  const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n || 0));
+  el.innerHTML = list.length ? `<section class="reddit" aria-labelledby="redditTitle"><div class="section-row"><h2 class="h2" id="redditTitle">Trending on Reddit</h2></div>
+    <ol class="reddit-list">${list.slice(0, 6).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}<span>${k(p.score)} upvotes</span><span>${k(p.comments)} comments</span></span></a></li>`).join('')}</ol></section>` : '';
 }
 
 function happyHourHTML(h) {
@@ -831,7 +840,7 @@ $('#liveRefresh').addEventListener('click', () => loadLive(true));
 async function checkLiveDot() {
   try {
     const r = await fetch('/api/live', { cache: 'no-store' }); const d = await r.json();
-    if (d.ok) { live = d; const seen = store.get('liveSeen', 0); $('#liveDot').hidden = !(seen && d.items.some((it) => Date.parse(it.published) > seen)); }
+    if (d.ok) { live = d; renderReddit(); const seen = store.get('liveSeen', 0); $('#liveDot').hidden = !(seen && d.items.some((it) => Date.parse(it.published) > seen)); }
   } catch {}
 }
 

@@ -29,15 +29,22 @@ Both are listed as cards in Nikki's Toolbox.
   - *Car mode* in the app: a black full-screen player with 96–132 px buttons for a phone mount, keeps the screen awake, landscape layout included.
 - **Public edition, Plugged In Houston** (for Spotify and other podcast apps): built after each show from the same stories, at `/api/show`. It has a generic intro and sign-off (no name), and leaves out the drive segment, the Lightning Round, the word game, anything sourced from newsletters, and outlet photos. Every story's sources are credited in the episode notes, and the notes say the hosts are AI voices. Public audio is kept for 45 days. `PODCAST_EMAIL` sets the owner email shown in the feed (default nikkimasani@gmail.com). `GET /api/build?mode=public&key=…` rebuilds only the public edition.
 - **Ticker**: live scores from ESPN's public scoreboards (Houston teams first: Texans, Rockets, Astros, Dynamo, Cougars, Rice, TSU, HCU; then live and ranked games) and the latest headlines, scrolling under the Today header (tap to pause; static for reduced motion). `/api/ticker`, cached for a minute. The show adds a spoken **Houston scoreboard** after the sports block when Houston teams played.
-- **Play** (tab, and on the drive): a daily **riddle** (asked in the cold open, answered in the sign-off), **trivia** (five fun general-knowledge questions a day, never repeated; three on air with a ticking think pause before each answer), and a **mystery**: on weekdays a five-day case (one chapter a day with a clue, suspects and an accusation in the app, reveal on Friday; stored in `games/case-current.json`), on weekends a two-minute mystery with a think pause before the reveal. Pauses use an original ticking "think" bed and the mystery an original suspense cue, so each game stays one chapter.
+- **Play** (tab, and on the drive): a daily **riddle** (asked in the cold open, answered in the sign-off), **trivia** (five fun general-knowledge questions a day, never repeated; three on air with a ticking think pause before each answer), and a **mystery**: on weekdays a five-day case (one chapter a day with a clue, suspects and an accusation in the app, reveal on Friday; stored in `games/case-current.json`), on weekends a two-minute mystery with suspects' statements, numbered clues and a think pause before the reveal. Mysteries are written solution-first by `google/gemini-2.5-pro`, then a second pass must solve them from the text alone (no outside facts, no single-clue giveaways) before they air; the last attempt's check is saved in `games/minute-debug.json`. Pauses use an original ticking "think" bed and the mystery an original suspense cue, so each game stays one chapter.
+- **Start your day** (Today tab, and a short "Morning spark" segment right after the drive): a quote of the day with context, a fun fact, an original poem written for the show, and a book pick with a short review. Each weekday has a light theme (Monday motivation, Wonder Wednesday, Throwback Thursday, Fun Friday…). Quotes, facts and books don't repeat (`games/spark-past.json`).
+- **Joke opener**: Maya opens with the Daily Joke Drop's joke of the day (or one of her own); it's also the Joke of the day card in Play.
+- **Host handoffs**: between light stories the host who just finished tosses to the other with a line of banter; never around crime, deaths or disasters. Story length follows weight (big stories longer, light ones shorter).
+- **Standards pass**: after the stories are written, a stronger model (`google/gemini-2.5-pro`) checks every script and rewrites any that break the tone rules (no sympathy framing for offenders, no quips on serious news, no opinions). `GET /api/build?mode=retone&key=…` runs it on today's show.
+- **Five letters**: a daily five-letter word puzzle (six tries, on-screen keyboard, hint, word list in `words5.json`). **This or that**: a daily fun poll Maya asks in the sign-off; tap your answer in Play.
+- **After-work idea** (drive-home show): a happy hour pick from `lib/happyhours.js` (spots near the office plus current deals from CultureMap's fall 2026 roundup), suggested in the sign-off and shown on Today.
+- **Reddit**: the front page (r/popular, top of the day) and r/houston through Reddit's API, as story sources and a "Trending on Reddit" list on Today. Needs `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET`; without them it's skipped.
 - **Read mode**: a photo-led home screen (section bubbles, a swipeable top-stories carousel, "More for you" rows). Each article has a quick summary, **The rundown** (4–6 detailed bullets, for reading only), "Lost me? Say it simpler", the full story, why it matters, the level-up word and sources. Text size, light/sepia/dark themes and serif/sans are under **Aa**.
 - **Saved**: bookmark any story to read later; it stays after the day's show changes.
 - **Skim**: stories as swipeable full-screen cards.
 - **Level-up words**: one per story, highlighted in context, collected in the Words tab. **Spaced practice**: a right answer brings a word back after 1, 3, 7, 14, then 30 days; a miss brings it back in 10 minutes. Due words come first, and each word shows its strength.
 - **Live feed**: an all-day feed, refreshed at most every 15 minutes, with photos, "since you last checked", and listen-to-any-item in Maya's voice.
-- **Gmail newsletters**: a Google Apps Script in Nikki's own account (`tools/gmail-newsletters.gs`) sends Morning Brew, The Rundown AI, The AI Report, Lenny's Newsletter, Tech Scoop, theSkimm, The New York Times (The Morning, Today's Headlines, breaking news), The Daily Brief, Your Plot Digest, EMS Now News, The Athletic, Fan Recap (Texans and Rockets), The Scene, 1440 Daily Digest, The Tech Buzz, Bay Area Times and The Substack Post to the app at 1 AM and 2 PM. The Daily Joke Drop's joke of the day goes into Maya's sign-off instead of becoming a story. Those replace the same outlets' public feeds; the public feeds stay as a backup.
+- **Gmail newsletters**: a Google Apps Script in Nikki's own account (`tools/gmail-newsletters.gs`) sends Morning Brew, The Rundown AI, The AI Report, Lenny's Newsletter, Tech Scoop, theSkimm, The New York Times (The Morning, Today's Headlines, breaking news), The Daily Brief, Your Plot Digest, EMS Now News, The Athletic, Fan Recap (Texans and Rockets), The Scene, 1440 Daily Digest, The Tech Buzz, Bay Area Times and The Substack Post to the app at 1 AM and 2 PM. The Daily Joke Drop's joke opens the show instead of becoming a story. Each email is split into its separate stories (one AI call per three emails, cached per email in `newsletters/split-DATE.json`, run in the background as emails arrive), and the story picker always sees every newsletter story, so about half of each show comes from them; those stories are tagged "From your inbox". Those replace the same outlets' public feeds; the public feeds stay as a backup.
 - **Morning alerts**: web push to the installed app, only when something is wrong: the build failed, used backup voices, or the 3:40 AM watchdog found no show (it then rebuilds it).
-- **Passcode**: changing settings, rebuilding, push setup, live-item audio and forced live refreshes need the passcode, entered once per phone. Reading the show and the live feed stays open.
+- **Passcode**: changing settings, rebuilding, push setup and forced live refreshes need the passcode, entered once per phone. Live-item audio is open, capped at 40 new clips a day for phones without the passcode. Reading the show and the live feed stays open.
 - Installable PWA with an offline app shell and offline audio.
 
 ## How it works
@@ -73,20 +80,20 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 |---|---|---|
 | `GET /api/briefing[?date=YYYY-MM-DD]` | open | Today's show (or the latest one) |
 | `POST /api/build` | passcode, one rebuild every 45 minutes | "Build now" in Settings |
-| `GET /api/build?mode=full\|topup` | `CRON_SECRET` | Nightly build and morning top-up (Vercel Cron); add `&manual=1` to ignore weekend rules |
+| `GET /api/build?mode=full\|topup\|public\|extras\|mystery\|spark\|word\|retone` | `CRON_SECRET` | Nightly build and morning top-up (Vercel Cron); the other modes redo one part of today's show (`extras` = cold open, handoffs, sign-off, poll and mystery); add `&manual=1` to ignore weekend rules |
 | `GET /api/ticker` | open | Scores and headlines for the ticker |
 | `GET /api/commute` | passcode | Live drive time and incidents to work |
 | `GET /api/evening` | `CRON_SECRET` | Drive-home show build, drive refresh and traffic alert (cron); `&force=build|refresh` |
 | `GET /api/morning` | `CRON_SECRET` | Weather-warning and traffic alerts (cron) |
 | `GET /api/watchdog` | `CRON_SECRET` | 3:40 AM check; rebuilds and alerts if the show is missing |
 | `GET /api/live[?refresh=1]` | open (`refresh` needs the passcode) | Live feed |
-| `POST /api/speak` | passcode | Audio for a live-feed item (cached) |
+| `POST /api/speak` | open (40 new clips a day without the passcode) | Audio for a live-feed item (cached) |
 | `GET/POST /api/prefs` | read open, change with passcode | Stories per show, weekend show, her mix |
 | `GET /api/podcast?k=TOKEN` | secret link | Private podcast RSS (token derived from the passcode and cron secret) |
 | `GET /api/show` | open | Public podcast RSS (Plugged In Houston) |
 | `GET /api/podcast?info=1` | passcode | The feed link for Settings |
 | `GET/POST /api/push` | key open, subscribe with passcode | Morning alerts |
-| `GET/POST /api/newsletters` | `INBOX_KEY` | Newsletters from the Gmail script |
+| `GET/POST /api/newsletters[?split=1\|2]` | `INBOX_KEY` | Newsletters from the Gmail script; `split` shows them as separate stories |
 | `GET /api/sources` | open | How many items each feed returned |
 | `GET /api/health[?tts=1&key=…]` | open (`tts` needs the key) | Config check; `tts=1` tests every voice |
 | `GET /api/images?key=…` | `CRON_SECRET` | Fills in missing photos without rebuilding |
@@ -105,6 +112,8 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `INBOX_KEY` | Shared with the Gmail Apps Script |
 | `AI_GATEWAY_API_KEY` | Optional. On Vercel the function's OIDC token is used instead |
 | `PLUGGED_TEXT_MODEL` | Optional writing-model override |
+| `PLUGGED_MYSTERY_MODEL` | Optional model for mysteries, the morning spark and the standards pass (default `google/gemini-2.5-pro`) |
+| `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | Optional. Reddit API "script" app for the front page and r/houston |
 | `PLUGGED_TTS_GAP_MS` | Optional. Spacing between voice requests per model (default 12500 ms, which fits 5 a minute) |
 
 ## Gmail newsletters setup (one time)
@@ -117,17 +126,15 @@ To add a newsletter, add its sender to `SENDERS` in the script, and to `lib/inbo
 
 ## Setup still waiting on Nikki (needs her computer)
 
-In the Claude desktop app's built-in browser (Cmd/Ctrl+Shift+B):
-1. **Gmail newsletters**: Apps Script project "Plugged In newsletters" is created with `INBOX_KEY` saved. Click Run (setup) → Review permissions → Allow.
-2. **Vercel ↔ GitHub**: log in to Vercel; then Claude connects the project to `nikkimasani/plugged-in` for auto-deploys.
-3. **TomTom key**: finish the my.tomtom.com sign-up (enter the emailed code, set a password); then Claude creates the key and sets `TOMTOM_KEY`.
-4. **Spotify**: sign in to Spotify for Creators; then Claude submits `https://plugged-in-six.vercel.app/api/show` (verification code comes to Gmail).
+Done: Gmail newsletters script, TomTom key, Spotify submission (Plugged In Houston).
+1. **Vercel ↔ GitHub**: log in to Vercel in the built-in browser; then Claude connects the project to `nikkimasani/plugged-in` for auto-deploys (until then each push is deployed by hand).
+2. **Reddit API key** (optional, free): at reddit.com/prefs/apps create a "script" app; Claude adds the client ID and secret as `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET`.
 
-On the phone: enter the passcode in Settings, turn on Morning alerts, and Add to Apple Podcasts.
+On the phone: open https://plugged-in-six.vercel.app in Safari, Add to Home Screen, enter the passcode once there (the toolbox's in-app tab can't remember it), turn on Morning alerts, and Add to Apple Podcasts.
 
 ## Cost
 
-Fish Audio S3 Pro and Gemini 2.5 Flash writing on the AI Gateway come to a few cents a day. Show audio older than 7 days, live-feed clips older than 3 days, stored newsletters older than 7 days and voice auditions are deleted after each build. Rebuilds from the app are limited to one every 45 minutes.
+Fish Audio S3 Pro, Gemini 2.5 Flash writing and Gemini 2.5 Pro for the mystery, morning spark and standards pass come to roughly 15 to 30 cents a day on the AI Gateway (pay-as-you-go credit). Show audio older than 7 days, live-feed clips older than 3 days, stored newsletters older than 7 days and voice auditions are deleted after each build. Rebuilds from the app are limited to one every 45 minutes.
 
 ## Deploying
 
