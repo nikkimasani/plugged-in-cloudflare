@@ -349,7 +349,7 @@ function renderReddit() {
   const el = $('#redditWrap'); if (!el) return;
   const list = (live || store.get('liveCache', null))?.reddit || [];
   el.innerHTML = list.length ? `<section class="trend" aria-label="Reddit front page">
-    <ol class="reddit-list">${list.slice(0, 8).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}${p.score != null ? `<span>${kfmt(p.score)} upvotes</span><span>${kfmt(p.comments)} comments</span>` : ''}</span></a></li>`).join('')}</ol><p class="hint">Today's top posts from your Reddit digest.</p></section>` : '<p class="hint">Your Reddit front page shows up here once the daily digest email starts arriving.</p>';
+    <ol class="reddit-list">${list.slice(0, 12).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}${p.score != null ? `<span>${kfmt(p.score)} upvotes</span><span>${kfmt(p.comments)} comments</span>` : ''}</span>${p.topComment ? `<span class="rd-comment"><b>Top comment</b>${esc(p.topComment.body)}</span>` : ''}</a></li>`).join('')}</ol><p class="hint">Today's top posts on Reddit, with the top comment on each.</p></section>` : '<p class="hint">Reddit\'s front page shows up here after your Gmail script\'s next run.</p>';
   renderSearches();
   const at = (live || store.get('liveCache', null))?.builtAt;
   const td = $('#trendDate'); if (td) td.textContent = at ? `Updated ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'What people are talking about';
