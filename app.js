@@ -102,6 +102,7 @@ function showView(name) {
   if (name !== 'settings') store.set('view', name);
   window.scrollTo(0, 0);
   if (name === 'live') loadLive();
+  if (name === 'trending') { renderReddit(); loadLive(); }
   if (name === 'today') fitSpark();
   if (name === 'words') renderWords();
   if (name === 'saved') renderSaved();
@@ -311,7 +312,7 @@ function renderSearches() {
         <div class="ts-body"><h3>${esc(x.title)}</h3>${x.traffic ? `<span class="ts-traffic">${esc(x.traffic)} searches</span>` : ''}<p>${esc(x.why)}</p></div>
       </a>
       <ul class="ts-news">${x.news.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener"><span>${esc(n.title)}</span><b>${esc(n.source || host(n.url))}</b></a></li>`).join('')}</ul>
-    </article>`; }).join('')}</div><p class="hint">What people are searching on Google right now. Updates every few minutes.</p>` : '<p class="hint">Nothing trending here yet. Check back in a few minutes.</p>');
+    </article>`; }).join('')}</div><p class="hint">What people are searching on Google right now. Updates every few minutes.</p>` : (live ? '<p class="hint">Nothing trending here yet. Check back in a few minutes.</p>' : '<div class="skeleton" style="height:110px;margin-top:8px"></div><div class="skeleton" style="height:110px;margin-top:12px"></div>'));
   $$('[data-geo]', el).forEach((b) => b.addEventListener('click', () => { trGeo = b.dataset.geo; store.set('trGeo', trGeo); renderSearches(); }));
 }
 
@@ -327,7 +328,7 @@ function renderSocial() {
         ${x.post.link?.title ? `<span class="tr-link">${esc(x.post.link.title)}<i>${esc(host(x.post.link.url))}</i></span>` : ''}
         <span class="tr-meta"><b>${esc(x.post.author)}</b><span>${kfmt(x.post.likes)} likes</span></span></a>
       ${x.topReply ? `<a class="tr-reply" href="${esc(x.topReply.url)}" target="_blank" rel="noopener"><span class="tr-label">Top reply</span><p>${esc(x.topReply.text)}</p><span class="tr-meta"><b>${esc(x.topReply.author)}</b><span>${kfmt(x.topReply.likes)} likes</span></span></a>` : ''}
-    </article>`).join('')}<p class="hint">Trending topics on Bluesky, with the most-liked post and reply.</p></section>` : '<p class="hint">Nothing trending on Bluesky yet.</p>';
+    </article>`).join('')}<p class="hint">Trending topics on Bluesky, with the most-liked post and reply.</p></section>` : (live ? '<p class="hint">Nothing trending on Bluesky yet.</p>' : '<div class="skeleton" style="height:140px;margin-top:8px"></div>');
 }
 
 $$('#trendSeg button').forEach((b) => b.addEventListener('click', () => {
@@ -893,7 +894,7 @@ async function loadLive(refresh = false) {
     live = live || store.get('liveCache', null);
     if (!live) list.innerHTML = '<p class="hint">The live feed can’t load right now. Pull to refresh when you have signal.</p>';
   } finally { $('#liveRefresh').classList.remove('busy'); }
-  if (live) renderLive();
+  if (live) { renderLive(); renderReddit(); }
 }
 function renderLive() {
   const lastSeen = store.get('liveSeen', 0);
@@ -936,7 +937,7 @@ $('#liveRefresh').addEventListener('click', () => loadLive(true));
 async function checkLiveDot() {
   try {
     const r = await fetch('/api/live', { cache: 'no-store' }); const d = await r.json();
-    if (d.ok) { live = d; renderReddit(); const seen = store.get('liveSeen', 0); $('#liveDot').hidden = !(seen && d.items.some((it) => Date.parse(it.published) > seen)); }
+    if (d.ok) { live = d; store.set('liveCache', d); renderReddit(); const seen = store.get('liveSeen', 0); $('#liveDot').hidden = !(seen && d.items.some((it) => Date.parse(it.published) > seen)); }
   } catch {}
 }
 
