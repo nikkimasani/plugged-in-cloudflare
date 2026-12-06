@@ -348,6 +348,9 @@ function renderReddit() {
   renderSocial(); renderBuzz();
   const el = $('#redditWrap'); if (!el) return;
   const list = (live || store.get('liveCache', null))?.reddit || [];
+  // The Reddit section only appears when there's Reddit data (needs Reddit API access).
+  const rBtn = $('#trendSeg [data-tr="reddit"]');
+  if (rBtn) { rBtn.hidden = !list.length; if (!list.length && rBtn.classList.contains('is-on')) $('#trendSeg [data-tr="search"]')?.click(); }
   el.innerHTML = list.length ? `<section class="trend" aria-label="Reddit front page">
     <ol class="reddit-list">${list.slice(0, 12).map((p) => `<li><a href="${esc(p.link)}" target="_blank" rel="noopener"><span class="rd-title">${esc(p.title)}</span><span class="rd-meta">${esc(p.outlet.replace('Reddit · ', ''))}${p.score != null ? `<span>${kfmt(p.score)} upvotes</span><span>${kfmt(p.comments)} comments</span>` : ''}</span>${p.topComment ? `<span class="rd-comment"><b>Top comment</b>${esc(p.topComment.body)}</span>` : ''}</a></li>`).join('')}</ol><p class="hint">Today's top posts on Reddit, with the top comment on each.</p></section>` : '<p class="hint">Reddit\'s front page shows up here after your Gmail script\'s next run.</p>';
   renderSearches();

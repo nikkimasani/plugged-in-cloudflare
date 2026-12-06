@@ -593,3 +593,4 @@ body.car-on{overflow:hidden}
 .trend-seg{flex-wrap:nowrap}.trend-seg button{flex:1}
 .rd-comment{display:block;margin-top:6px;padding-left:10px;border-left:2px solid var(--line);font-size:13.5px;line-height:1.4;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .rd-comment b{display:block;font-size:12px;color:var(--muted)}
+.trend-seg button[hidden]{display:none}
