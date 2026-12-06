@@ -191,8 +191,8 @@ function renderToday(data) {
   const stories = b.stories || [];
   renderBubbles();
 
-  // Featured carousel: the first three stories.
-  const feats = stories.slice(0, 3);
+  // Featured carousel: the three most important stories (ties keep show order).
+  const feats = stories.map((s, i) => ({ s, i, w: Number(s.importance) || 5 })).sort((a, b) => b.w - a.w || a.i - b.i).slice(0, 3).map((x) => x.s);
   const heard = heardSet();
   $('#featured').innerHTML = feats.map((s, i) => {
     const readMin = Math.max(1, Math.round(String(s.full || '').split(/\s+/).length / 220));
