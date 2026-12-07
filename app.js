@@ -1,3 +1,5 @@
+import { arrivalRecord, editionStories, sportsSpoiler } from './experience.js';
+
 // Plugged In 2.0 — Nikki's morning news show + live feed.
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -12,6 +14,8 @@ const CAT_LABEL = { top: 'Top Stories', politics: 'Politics', houston: 'Houston'
 const CATS = [['all', 'All'], ['top', 'Top'], ['politics', 'Politics'], ['houston', 'Houston'], ['tech', 'Tech & AI'], ['money', 'Money'], ['culture', 'Culture'], ['sports', 'Sports']];
 const SPEEDS = [1, 1.15, 1.3, 1.5];
 const COUNTS = [[10, '10 stories, about 20 min'], [14, '14 stories, about 25 min'], [18, '18 stories, about 30 min'], [22, '22 stories, about 40 min']];
+const spoilersHidden = () => store.get('hideScores', false);
+const visibleStories = (stories = []) => spoilersHidden() ? stories.filter((s) => !sportsSpoiler(s)) : stories;
 const HOST = { maya: 'Maya', theo: 'Theo' };
 
 let briefing = null;
@@ -116,7 +120,7 @@ const isSaved = (id) => savedList().some((s) => s.id === id);
 function toggleSave(story) {
   let list = savedList();
   if (list.some((s) => s.id === story.id)) { list = list.filter((s) => s.id !== story.id); toast('Removed from Saved'); }
-  else { list.unshift({ ...story, savedAt: Date.now() }); toast('Saved for later'); bump(story.cat, 2); }
+  else { list.unshift({ ...story, episodeDate: bkey(), savedAt: Date.now() }); toast('Saved for later'); bump(story.cat, 2); }
   store.set('saved', list.slice(0, 200));
   $$(`[data-save="${story.id}"]`).forEach((b) => b.classList.toggle('on', isSaved(story.id)));
   if ($('#view-saved').classList.contains('is-active')) renderSaved();
@@ -189,7 +193,7 @@ function renderToday(data) {
     return;
   }
   $('#briefingEmpty').hidden = true; $('#drive').hidden = false;
-  const stories = b.stories || [];
+  const stories = visibleStories(b.stories);
   renderBubbles();
 
   // Featured carousel: the three most important stories (ties keep show order).
@@ -234,6 +238,7 @@ function renderToday(data) {
   const total = b.full?.seconds || b.totalSeconds;
   const resume = store.get('progress', null);
   $('#playDrive').disabled = false;
+  renderListeningLength();
   $('#playDriveLabel').textContent = resume && resume.date === b.date && resume.index > 0 ? 'Pick up where you left off' : 'Your drive';
   $('#playDriveMeta').textContent = `${mins(total)} min with Maya and Theo, ${stories.length} stories${data.stale ? `, from ${new Date(b.builtAt).toLocaleDateString('en-US', { weekday: 'long' })}` : ''}${data.offline ? ', offline copy' : ''}`;
   updateDriveProgress();
@@ -248,7 +253,7 @@ function renderToday(data) {
   const rest = stories.slice(3);
   $('#moreHead').hidden = !rest.length;
   $('#stories').innerHTML = rest.map((s) => rowHTML(s)).join('');
-  $('#lightningWrap').innerHTML = lightningHTML(b.lightning);
+  $('#lightningWrap').innerHTML = lightningHTML(spoilersHidden() ? null : b.lightning);
   $('[data-lightning-play]')?.addEventListener('click', () => { const idx = buildQueue().findIndex((q) => q.id === 'lightning'); if (idx >= 0) startBriefing(idx, 0); });
 
   bindStoryHandles(document.getElementById('view-today'));
@@ -260,15 +265,16 @@ function renderBubbles() {
   if (!briefing) return;
   const read = readSet(); const heard = heardSet();
   const cats = [];
-  for (const s of briefing.stories) if (!cats.includes(s.cat)) cats.push(s.cat);
+  const stories = visibleStories(briefing.stories);
+  for (const s of stories) if (!cats.includes(s.cat)) cats.push(s.cat);
   $('#bubbles').innerHTML = cats.map((c) => {
-    const list = briefing.stories.filter((s) => s.cat === c);
+    const list = stories.filter((s) => s.cat === c);
     const img = list.find((s) => s.image)?.image;
     const unread = list.some((s) => !read.has(s.id) && !heard.has(s.id));
     return `<button class="bubble ${unread ? 'unread' : ''}" type="button" role="listitem" data-bubble="${c}" style="--cat:${CAT_COLOR[c] || 'var(--accent)'}">
       <span class="bubble-ring"><span class="bubble-img" style="display:block;background-image:${cssUrl(img)}"></span></span><span>${esc(CAT_LABEL[c] || c)}</span></button>`;
   }).join('');
-  $$('[data-bubble]').forEach((el) => el.addEventListener('click', () => openSkim(briefing.stories.filter((s) => s.cat === el.dataset.bubble))));
+  $$('[data-bubble]').forEach((el) => el.addEventListener('click', () => openSkim(stories.filter((s) => s.cat === el.dataset.bubble))));
 }
 
 // The newsletters (from her Gmail) a story drew on.
@@ -280,7 +286,7 @@ function rowHTML(s, { removable = false } = {}) {
   return `<article class="row ${s.image ? '' : 'noimg'}" data-story="${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}" tabindex="0">
     <div class="row-top">
       <div class="row-text">
-        <div class="row-tags"><span class="row-cat">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>${inboxChip(s)}${s.late ? '<span class="new">Just in</span>' : ''}</div>
+        <div class="row-tags"><span class="row-cat">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>${inboxChip(s)}${s.late ? '<span class="new">Just in</span>' : ''}${s.update ? '<span class="new">Update</span>' : ''}</div>
         <h3>${esc(s.headline)}</h3>
         <p>${esc(s.gist)}</p>
       </div>
@@ -302,7 +308,7 @@ let trGeo = store.get('trGeo', 'us');
 function renderSearches() {
   const el = $('#searchWrap'); if (!el) return;
   const t = (live || store.get('liveCache', null))?.trends || {};
-  const list = (trGeo === 'tx' ? t.tx : t.us) || [];
+  const list = ((trGeo === 'tx' ? t.tx : t.us) || []).filter((x) => !spoilersHidden() || !sportsSpoiler({ title: [x.title, x.why, ...x.news.map((n) => n.title)].join(' ') }));
   const geoBtns = `<div class="tr-geo">${[['us', 'Across the US'], ['tx', 'In Texas']].map(([v, l]) => `<button type="button" class="chip ${trGeo === v ? 'on' : ''}" data-geo="${v}">${l}</button>`).join('')}</div>`;
   el.innerHTML = geoBtns + (list.length ? `<div class="ts-list">${list.map((x) => {
     const top = x.news[0];
@@ -318,7 +324,7 @@ function renderSearches() {
 
 function renderSocial() {
   const el = $('#socialWrap'); if (!el) return;
-  const list = (live || store.get('liveCache', null))?.social || [];
+  const list = ((live || store.get('liveCache', null))?.social || []).filter((x) => !spoilersHidden() || !sportsSpoiler({ title: [x.topic, x.about, x.post?.text, x.topReply?.text].join(' ') }));
   el.innerHTML = list.length ? `<section class="trend" aria-label="On Bluesky">
     ${list.map((x) => `<article class="tr">
       <h3 class="tr-topic">${esc(x.topic)}</h3>${x.about ? `<p class="tr-about">${esc(x.about)}</p>` : ''}
@@ -339,7 +345,7 @@ $$('#trendSeg button').forEach((b) => b.addEventListener('click', () => {
 function renderBuzz() {
   const el = $('#buzzWrap'); if (!el) return;
   const z = briefing?.buzz; const ch = (briefing?.full?.chapters || []).find((c) => c.id === 'buzz');
-  if (!z || !ch) { el.innerHTML = ''; return; }
+  if (spoilersHidden() || !z || !ch) { el.innerHTML = ''; return; }
   const secs = (z.parts || []).reduce((t, p) => t + (p.audio?.seconds || 0), 0);
   el.innerHTML = `<button class="buzz-card" type="button" data-listen="buzz"><span class="buzz-play">${playSvg}</span><span><b>Hear the rundown</b><span>${esc((z.topics || []).slice(0, 3).join(', '))}${secs ? `. About ${Math.max(1, Math.round(secs / 60))} min with Theo and Maya` : ''}</span></span></button>`;
   bindStoryHandles(el);
@@ -348,7 +354,7 @@ function renderBuzz() {
 function renderReddit() {
   renderSocial(); renderBuzz();
   const el = $('#redditWrap'); if (!el) return;
-  const list = (live || store.get('liveCache', null))?.reddit || [];
+  const list = visibleStories((live || store.get('liveCache', null))?.reddit);
   // The Reddit section only appears when there's Reddit data (needs Reddit API access).
   const rBtn = $('#trendSeg [data-tr="reddit"]');
   if (rBtn) { rBtn.hidden = !list.length; if (!list.length && rBtn.classList.contains('is-on')) $('#trendSeg [data-tr="search"]')?.click(); }
@@ -420,6 +426,14 @@ function bindStoryHandles(root) {
 }
 
 function listenTo(id) {
+  if (spoilersHidden()) {
+    const safe = visibleStories([findStory(id)].filter(Boolean))[0];
+    if (!safe?.audio?.url) { toast('This clip is unavailable with spoilers hidden.'); return; }
+    queueKind = 'single'; fullMode = false;
+    queue = [{ id, title: safe.headline, kicker: safe.catLabel, url: safe.audio.url }];
+    playAt(0);
+    return;
+  }
   const q = buildQueue();
   const idx = q.findIndex((x) => x.storyId === id || x.id === id);
   if (idx >= 0) { startBriefing(idx, 0); return; }
@@ -448,7 +462,7 @@ function applyReaderPrefs() {
 }
 
 function openReader(s) {
-  if (!s) return;
+  if (!s || (spoilersHidden() && sportsSpoiler(s))) return;
   readerStory = s;
   markRead(s.id);
   bump(s.cat, 1);
@@ -461,13 +475,21 @@ function openReader(s) {
     ${inboxNames(s).length ? `<p class="r-inbox">From your newsletters: ${esc(inboxNames(s).join(', '))}</p>` : ''}
     <div class="r-meta"><span>${esc(srcName(s))}</span><span>${mins(((s.full || '').split(/\s+/).length / 230) * 60)} min read</span>${s.host ? `<span>Read on air by ${HOST[s.host]}</span>` : ''}</div>
     <p class="r-lead">${highlightWord(s.gist, w?.term)}</p>
+    ${s.update ? `<section class="story-note"><strong>What changed since this morning</strong><p>${esc(s.update.change)}</p><small>Earlier: ${esc(s.update.previousHeadline)}</small></section>` : ''}
     <button class="btn btn-ghost r-lost" type="button" id="lostBtn" aria-expanded="false">Lost me? Say it simpler</button>
     <div class="r-simple" id="rSimple" hidden>${esc(s.simpler || s.gist)}</div>
     ${s.summary?.length ? `<section class="r-sum" aria-labelledby="sumTitle"><h2 id="sumTitle">The rundown</h2><ul>${s.summary.map((x) => `<li>${highlightWord(x, w?.term)}</li>`).join('')}</ul></section>` : ''}
     <div class="r-text">${String(s.full || '').split(/\n+/).filter(Boolean).map((p) => `<p>${highlightWord(p, w?.term)}</p>`).join('')}</div>
     ${s.whyItMatters ? `<div class="r-why"><b>Why it matters</b>${esc(s.whyItMatters)}</div>` : ''}
     ${w ? `<div class="r-word"><b>Level-up word</b><div class="t">${esc(w.term)}</div><p>${esc(w.definition)}</p></div>` : ''}
-    <p class="r-sources">Sources: ${src}</p>`;
+    <p class="r-sources">Sources: ${src}</p>
+    <div class="drive-actions story-feedback">
+      <button class="btn btn-ghost" id="alreadyHeard" type="button">Already heard it</button>
+      <button class="btn btn-ghost" id="moreLikeThis" type="button">More like this</button>
+      <button class="btn btn-ghost" id="checkStory" type="button">Check this fact</button>
+    </div>
+    <div id="storyReview" aria-live="polite"></div>`;
+  bindStoryFeedback(s);
   $('#lostBtn').addEventListener('click', (e) => { const box = $('#rSimple'); box.hidden = !box.hidden; e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); });
   $('#readerSave').classList.toggle('on', isSaved(s.id));
   $('#aaPanel').hidden = true; $('#readerAa').setAttribute('aria-expanded', 'false');
@@ -475,6 +497,52 @@ function openReader(s) {
   $('#reader').hidden = false; $('#reader').scrollTop = 0; document.body.classList.add('lock');
   history.pushState({ reader: s.id }, '', `#story-${s.id}`);
 }
+function bindStoryFeedback(story) {
+  const date = story.episodeDate || bkey();
+  const key = `feedback.${date}.${story.id}`;
+  let state = store.get(key, {});
+  const patch = (data) => { state = { ...state, ...data }; store.set(key, state); };
+  const heard = $('#alreadyHeard'), more = $('#moreLikeThis'), check = $('#checkStory');
+  heard.disabled = Boolean(state.heard);
+  more.disabled = Boolean(state.more);
+  heard.onclick = () => {
+    patch({ heard: true });
+    heard.disabled = true;
+    if (date === bkey()) markHeard(story.id);
+    toast('Marked as heard');
+  };
+  more.onclick = () => {
+    patch({ more: true });
+    more.disabled = true;
+    bump(story.cat, 6);
+    syncInterests(true);
+    toast('Added to your story preferences');
+  };
+  const panel = $('#storyReview');
+  const showCorrection = (review, applied) => {
+    panel.innerHTML = `<section class="story-note"><strong>${applied ? 'Saved correction' : 'Suggested correction'}</strong>
+      <p><b>Original</b> ${esc(review.before)}</p><p><b>Updated</b> ${esc(review.after)}</p>
+      <blockquote>${esc(review.evidence)}</blockquote><p><a href="${esc(review.source.url)}" target="_blank" rel="noopener">${esc(review.source.name)}</a></p>
+      ${applied ? '' : '<button class="btn" type="button" data-save-correction>Save correction</button>'}</section>`;
+    panel.querySelector('[data-save-correction]')?.addEventListener('click', () => { patch({ correction: review }); showCorrection(review, true); });
+  };
+  if (state.correction) showCorrection(state.correction, true);
+  check.onclick = () => {
+    panel.innerHTML = '<form class="story-note"><label>Which claim should we check? <input name="claim" maxlength="280" placeholder="Optional, such as the date or total"></label> <button class="btn" type="submit">Check sources</button><p role="status"></p></form>';
+    const form = panel.querySelector('form');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const status = form.querySelector('p');
+      const button = form.querySelector('button');
+      button.disabled = true; status.textContent = 'Checking the original sources…';
+      const result = await api('/api/factcheck', { method: 'POST', json: { date, id: story.id, claim: new FormData(form).get('claim') } }).catch(() => null);
+      if (result?.status === 'correction') showCorrection(result, false);
+      else status.textContent = result?.message || result?.error || 'The source check is unavailable right now.';
+      button.disabled = false;
+    });
+  };
+}
+
 function closeReader(fromPop = false) {
   if ($('#reader').hidden) return;
   $('#reader').hidden = true; document.body.classList.remove('lock');
@@ -505,7 +573,7 @@ function renderSkim() {
   $('[data-skim-play]')?.addEventListener('click', () => listenTo(s.id));
   $('[data-skim-more]')?.addEventListener('click', () => { closeSkim(); openReader(s); });
 }
-$('#skimAll').addEventListener('click', () => openSkim(briefing?.stories || []));
+$('#skimAll').addEventListener('click', () => openSkim(visibleStories(briefing?.stories)));
 $('#skimClose').addEventListener('click', closeSkim);
 $('#skimRight').addEventListener('click', () => { if (skimI < skimList.length - 1) { skimI++; renderSkim(); } else closeSkim(); });
 $('#skimLeft').addEventListener('click', () => { if (skimI > 0) { skimI--; renderSkim(); } });
@@ -575,6 +643,9 @@ function buildQueue() {
 }
 
 function startBriefing(index = 0, offset = 0) {
+  if (spoilersHidden()) { playCut('full'); return; }
+  cutRequest++;
+  $('#playDrive').classList.remove('busy');
   queueKind = 'briefing';
   queue = buildQueue();
   fullMode = Boolean(queue[0]?.start != null);
@@ -598,6 +669,7 @@ function showSegment(i) {
 }
 
 function playAt(i, offset = 0) {
+  if (queueKind !== 'cut') { cutRequest++; $('#playDrive').classList.remove('busy'); }
   qIndex = i; lastChapter = i;
   const seg = queue[i]; if (!seg) return;
   if (!audio.src || audio.src !== seg.url) audio.src = seg.url;
@@ -615,7 +687,7 @@ function storyCat(id) { return briefing?.stories?.find((s) => s.id === id)?.cat;
 function next() {
   if (qIndex < queue.length - 1) {
     const seg = queue[qIndex];
-    if (queueKind === 'briefing' && seg.storyId) {
+    if (['briefing', 'cut'].includes(queueKind) && seg.storyId) {
       const len = (seg.end ?? audio.duration) - (seg.start ?? 0);
       const into = (fullMode ? audio.currentTime - seg.start : audio.currentTime) / (len || 1);
       bump(storyCat(seg.storyId), into < 0.35 ? -1 : 0.5);
@@ -632,14 +704,14 @@ function prev() {
 
 audio.addEventListener('ended', () => {
   const seg = queue[qIndex];
-  if (queueKind === 'briefing' && seg?.storyId) markHeard(seg.storyId);
-  if (queueKind === 'briefing' && !fullMode && qIndex < queue.length - 1) { playAt(qIndex + 1); return; }
+  if (['briefing', 'cut'].includes(queueKind) && seg?.storyId) markHeard(seg.storyId);
+  if (['briefing', 'cut'].includes(queueKind) && !fullMode && qIndex < queue.length - 1) { playAt(qIndex + 1); return; }
   $('#player').classList.remove('is-playing');
   if (queueKind === 'briefing') { store.set('progress', null); renderDriveCard(); }
 });
 audio.addEventListener('play', () => { $('#player').classList.add('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
 audio.addEventListener('pause', () => { $('#player').classList.remove('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
-audio.addEventListener('error', () => { if (audio.src) toast('Audio didn’t load. Check your connection.'); if (queueKind === 'briefing' && !fullMode) setTimeout(next, 800); });
+audio.addEventListener('error', () => { if (audio.src) toast('Audio didn’t load. Check your connection.'); if (['briefing', 'cut'].includes(queueKind) && !fullMode) setTimeout(next, 800); });
 audio.addEventListener('timeupdate', () => {
   const t = audio.currentTime;
   let segStart = 0, segEnd = audio.duration || 0;
@@ -707,17 +779,24 @@ async function loadTicker() {
   try {
     const d = await (await fetch('/api/ticker', { cache: 'no-store' })).json();
     if (!d.ok) return;
+    const hide = spoilersHidden();
+    const games = hide ? d.games.filter((g) => g.state === 'pre') : d.games;
+    const headlines = visibleStories(d.headlines);
+    const upcoming = d.upcoming || [];
+    $('#nextGames').hidden = !upcoming.length;
+    $('#nextGames').innerHTML = upcoming.length ? `<h2 class="h2">Next games</h2><ul>${upcoming.map((game) =>
+      `<li>${esc(game.team)} vs. ${esc(game.opponent)} · ${esc(new Date(game.date).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} CT</li>`).join('')}</ul>` : '';
     const items = [
-      ...(d.games.length ? ['<span class="tk-label">Scores</span>', ...d.games.map(gameChip)] : []),
-      ...(d.headlines.length ? ['<span class="tk-label">Headlines</span>'] : []),
-      ...d.headlines.map((h) => `<a class="tk-head" href="${esc(h.link)}" target="_blank" rel="noopener" style="--cat:${CAT_COLOR[h.cat] || 'var(--accent)'}"><i></i>${esc(h.title)}</a>`),
+      ...(games.length ? [`<span class="tk-label">${hide ? 'Upcoming' : 'Scores'}</span>`, ...games.map(gameChip)] : []),
+      ...(headlines.length ? ['<span class="tk-label">Headlines</span>'] : []),
+      ...headlines.map((h) => `<a class="tk-head" href="${esc(h.link)}" target="_blank" rel="noopener" style="--cat:${CAT_COLOR[h.cat] || 'var(--accent)'}"><i></i>${esc(h.title)}</a>`),
     ];
     if (!items.length) { $('#ticker').hidden = true; return; }
     const html = items.join('<span class="tk-sep" aria-hidden="true"></span>');
     const track = $('#tickerTrack');
     track.innerHTML = `<div class="tk-run">${html}</div><div class="tk-run" aria-hidden="true">${html}</div>`;
     track.style.setProperty('--dur', `${Math.max(30, items.length * 6)}s`);
-    const live = d.games.some((g) => g.state === 'in');
+    const live = games.some((g) => g.state === 'in');
     $('#tickerBadge').classList.toggle('is-live', live);
     $('#tickerBadge').lastChild.textContent = live ? 'Live' : 'Now';
     $('#ticker').hidden = false;
@@ -726,6 +805,53 @@ async function loadTicker() {
 $('#ticker').addEventListener('click', (e) => { if (!e.target.closest('a')) $('#ticker').classList.toggle('paused'); });
 setTimeout(loadTicker, 800);
 setInterval(() => { if (document.visibilityState === 'visible') loadTicker(); }, 60e3);
+
+/* ---------------- listening lengths ---------------- */
+let cutRequest = 0;
+const speakText = (text) => api('/api/speak', { method: 'POST', json: { text }, quiet: true }).catch(() => null);
+function renderListeningLength() {
+  const length = store.get('listeningLength', 'full');
+  $$('#lengthSeg button').forEach((button) => {
+    const active = button.dataset.length === length;
+    button.classList.toggle('is-on', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+$$('#lengthSeg button').forEach((button) => button.addEventListener('click', () => {
+  store.set('listeningLength', button.dataset.length);
+  renderListeningLength();
+  if (briefing) renderDriveCard({ resetMeta: true });
+  if (button.dataset.length === 'full' && !spoilersHidden()) startBriefing();
+  else playCut(button.dataset.length);
+}));
+renderListeningLength();
+
+async function playCut(length) {
+  if (!briefing) return;
+  const request = ++cutRequest;
+  const hidden = spoilersHidden();
+  const stories = length === 'full' ? visibleStories(briefing.stories).filter((s) => s.audio?.url)
+    : editionStories(briefing.stories, Number(length) * speed, { heard: heardSet(), spoilers: hidden });
+  if (!stories.length) { toast('No story clips fit this edition yet.'); return; }
+  const title = length === 'full' ? 'Full show' : `${length}-minute edition`;
+  const editionName = length === 'full' ? 'the spoiler-free edition' : `the ${length}-minute edition`;
+  audio.pause();
+  $('#playDrive').classList.add('busy');
+  const [open, close] = await Promise.all([
+    speakText(`You're plugged in. Here's ${editionName}, starting with the news.`),
+    speakText(`That's ${editionName}. Thanks for listening to Plugged In.`),
+  ]);
+  if (request !== cutRequest) return;
+  $('#playDrive').classList.remove('busy');
+  const tag = (id, part, url) => ({ id, title, kicker: part, url });
+  queue = [
+    ...(open?.url ? [tag('intro', 'Opening', open.url)] : []),
+    ...stories.map((story) => ({ id: story.id, storyId: story.id, title: story.headline, kicker: story.catLabel || title, url: story.audio.url })),
+    ...(close?.url ? [tag('outro', 'Sign-off', close.url)] : []),
+  ];
+  queueKind = 'cut'; fullMode = false;
+  playAt(0);
+}
 
 /* ---------------- drive card graphics ---------------- */
 const cap = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase());
@@ -759,7 +885,7 @@ function trafficTime(at) {
 function trafficDelay(t) {
   if (t.delayMinutes >= 3) return `${t.delayMinutes} min slower than usual`;
   if (t.mode === 'live' && t.trafficDelayMinutes >= 3) return `${t.trafficDelayMinutes} min above free flow`;
-  return t.mode === 'live' ? 'Live estimate' : 'TomTom estimate';
+  return '';
 }
 function renderRoute(t, label) {
   if (!t) { $('#driveRoute').hidden = true; return; }
@@ -767,8 +893,9 @@ function renderRoute(t, label) {
   const level = delay >= 8 || t.incidents?.some((i) => i.delayMin >= 5 || i.kind === 'road closure') ? 'bad' : delay >= 3 ? 'slow' : 'ok';
   const inc = t.incidents?.[0];
   const road = t.via?.find((name) => /\b288\b/.test(name));
-  const details = [label, t.at && trafficTime(t.at) ? `checked ${trafficTime(t.at)}` : '',
-    road, t.usesTolls ? 'tolls' : '', t.arrive ? `arrive ${t.arrive}` : ''].filter(Boolean).join(' · ');
+  const details = [t.at && trafficTime(t.at) ? `Checked ${trafficTime(t.at)}` : '',
+    road, t.usesTolls ? 'Tolls' : '', t.arrive ? `Arrive ${t.arrive}` : ''].filter(Boolean);
+  const conditions = [trafficDelay(t), inc ? `${cap(inc.kind)}${inc.road ? ` on ${inc.road}` : ''}` : ''].filter(Boolean).join(' · ');
   $('#driveRoute').className = `route route-${level}`;
   $('#driveRoute').innerHTML = `
     <div class="route-track" aria-hidden="true">
@@ -777,7 +904,8 @@ function renderRoute(t, label) {
       <svg class="route-pin" viewBox="0 0 16 22"><path d="M8 0a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8z"/><circle cx="8" cy="8" r="3" fill="var(--surface)"/></svg>
     </div>
     <div class="route-labels"><span>${t.home ? 'Main St' : 'Home'}</span><strong>${esc(t.minutes)} min</strong><span>${t.home ? 'Home' : 'Main St'}</span></div>
-    <p class="route-note"><strong>${esc(trafficDelay(t))}${inc ? ` · ${esc(cap(inc.kind))}${inc.road ? ` on ${esc(inc.road)}` : ''}` : ''}</strong><span>${esc(details)}</span></p>`;
+    <p class="route-note"><b>${esc(label)}</b>${conditions ? `<strong>${esc(conditions)}</strong>` : ''}</p>
+    ${details.length ? `<ul class="route-details">${details.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}`;
   $('#driveRoute').hidden = false;
 }
 
@@ -810,7 +938,7 @@ function renderTraffic() {
     return;
   }
   const unavailable = Boolean(dir && active);
-  el.textContent = car.textContent = 'Live traffic unavailable';
+  el.textContent = car.textContent = active?.locked ? 'Unlock in Settings for live traffic' : 'Live traffic unavailable';
   car.classList.remove('slow');
   el.hidden = car.hidden = !unavailable;
   const saved = briefing?.drive?.trip;
@@ -828,12 +956,155 @@ async function loadTraffic() {
   if (!dir) { liveTraffic = null; renderTraffic(); return; }
   const d = await api(`/api/commute${dir === 'home' ? '?dir=home' : ''}`, { quiet: true }).catch(() => null);
   if (request !== trafficRequest || dir !== trafficWindow()) return;
-  liveTraffic = { dir, trip: d?.ok ? d.trip : null };
+  liveTraffic = { dir, trip: d?.ok ? d.trip : null, locked: Boolean(d?.locked) };
   renderTraffic();
 }
 setTimeout(loadTraffic, 1500);
 setInterval(() => { if (document.visibilityState === 'visible') loadTraffic(); }, 3 * 60e3);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadTraffic(); });
+
+/* ---------------- leaving now and commute tracking ---------------- */
+function defaultCommute() {
+  return trafficWindow() || (houstonNow().hour >= 12 ? 'home' : 'work');
+}
+function liveCommute(direction, compare = false, quiet = false) {
+  const params = new URLSearchParams({ dir: direction });
+  if (compare) params.set('compare', '1');
+  return api(`/api/commute?${params}`, { quiet }).catch(() => null);
+}
+const commuteBuffer = () => Math.max(0, Math.min(30, Math.round(Number(store.get('commuteBuffer', 0)) || 0)));
+const currentHoustonDate = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+const concise = (text, limit = 28) => String(text || '').trim().split(/\s+/).slice(0, limit).join(' ').replace(/[.!?]+$/, '');
+let quickRequest = 0;
+let quickScript = '';
+async function leavingNow() {
+  const dialog = $('#quickDialog');
+  if (!dialog.open) dialog.showModal();
+  const request = ++quickRequest;
+  const output = $('#quickText');
+  const play = $('#quickPlay');
+  play.disabled = true;
+  quickScript = '';
+  output.textContent = 'Checking traffic and the latest stories…';
+  const direction = defaultCommute();
+  const isHome = direction === 'home';
+  const [route, recent] = await Promise.all([
+    liveCommute(direction, false, true),
+    api(`/api/briefing?edition=${isHome ? 'pm' : 'am'}`, { quiet: true }).catch(() => null),
+  ]);
+  let stories = recent?.briefing?.date === currentHoustonDate() && (!isHome || recent.briefing.edition === 'pm')
+    ? recent.briefing.stories : [];
+  if (!stories.length) {
+    const recentLive = await api('/api/live', { quiet: true }).catch(() => null);
+    const since = recent?.briefing?.date === currentHoustonDate() ? Date.parse(recent.briefing.builtAt) : Date.now() - 12 * 3600e3;
+    stories = (recentLive?.items || []).filter((story) => Date.parse(story.published) >= since);
+  }
+  if (request !== quickRequest) return;
+  const trip = route?.ok ? route.trip : null;
+  const buffer = commuteBuffer();
+  const traffic = trip ? `Traffic checked at ${trafficTime(trip.at)}. About ${trip.minutes} minutes ${isHome ? 'from the office to home' : 'to work'}${buffer ? `, or ${trip.minutes + buffer} with your parking and walking buffer` : ''}.${trip.incidents?.[0] ? ` ${cap(trip.incidents[0].kind)}${trip.incidents[0].road ? ` on ${trip.incidents[0].road}` : ' on the route'}.` : ''}`
+    : route?.locked ? 'Unlock Plugged In to get live traffic.' : 'Live traffic is unavailable.';
+  const headlines = visibleStories(stories).filter((s) => !s.newsletter && !s.sources?.some((source) => source.newsletter))
+    .sort((a, b) => (Number(b.importance) || 5) - (Number(a.importance) || 5)).slice(0, 2)
+    .map((s) => `${concise(s.headline || s.title, 12)}. ${concise(s.update?.change || s.gist, 24)}`.trim().replace(/[.!?]*$/, '.'));
+  const news = headlines.length ? ['Here’s what’s new.', ...headlines] : ['There are no newer stories in the briefing yet.'];
+  quickScript = [traffic, ...news].join(' ');
+  output.textContent = [traffic, ...news].join('\n\n');
+  play.disabled = false;
+}
+$('#leavingNow').addEventListener('click', leavingNow);
+$('#carLeaving').addEventListener('click', leavingNow);
+$('#quickClose').addEventListener('click', () => $('#quickDialog').close());
+$('#quickPlay').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  const script = quickScript;
+  const result = await speakText(script);
+  button.disabled = false;
+  if (script !== quickScript || !$('#quickDialog').open) return;
+  if (!result?.url) {
+    if ('speechSynthesis' in window) {
+      audio.pause();
+      speechSynthesis.cancel();
+      speechSynthesis.speak(new SpeechSynthesisUtterance(script));
+    } else toast('Audio is unavailable. The update is above.');
+    return;
+  }
+  cutRequest++;
+  $('#playDrive').classList.remove('busy');
+  queueKind = 'single'; fullMode = false;
+  queue = [{ id: 'quick', url: result.url, title: 'Leaving now', kicker: 'Traffic and headlines' }];
+  playAt(0);
+  $('#quickDialog').close();
+});
+
+function renderTracker() {
+  const pending = store.get('activeTrip', null);
+  const records = store.get('commuteHistory', []);
+  const button = $('#trackTrip');
+  const dir = $('#commuteDirection');
+  if (pending) dir.value = pending.direction;
+  dir.disabled = Boolean(pending);
+  button.textContent = pending ? 'I’ve arrived' : 'Start trip';
+  $('#cancelTrip').hidden = !pending;
+  $('#trackerStatus').textContent = pending
+    ? `Trip started at ${trafficTime(new Date(pending.startedAt).toISOString())}.${pending.estimate == null ? '' : ` Estimated ${pending.estimate} min with your buffer.`}`
+    : 'Record a trip to compare your arrival with the estimate.';
+  const recent = records.slice(0, 7);
+  $('#tripHistory').innerHTML = recent.length ? `<h3>Recent trips</h3><table class="trip-history"><thead><tr><th>Trip</th><th>Estimate</th><th>Actual</th><th>Difference</th></tr></thead><tbody>${recent.map((row) =>
+    `<tr><td>${esc(new Date(row.startedAt).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric' }))} · ${row.direction === 'home' ? 'Home' : 'Work'}</td><td>${row.estimate == null ? '—' : `${row.estimate} min`}</td><td>${row.actual} min</td><td>${row.difference == null ? '—' : `${row.difference > 0 ? '+' : ''}${row.difference} min`}</td></tr>`).join('')}</tbody></table>` : '';
+}
+$('#commuteOpen').addEventListener('click', () => {
+  $('#commuteDirection').value = defaultCommute();
+  $('#commuteBuffer').value = commuteBuffer();
+  $('#routeComparison').textContent = '';
+  renderTracker();
+  $('#commuteDialog').showModal();
+});
+$('#commuteClose').addEventListener('click', () => $('#commuteDialog').close());
+$('#commuteBuffer').addEventListener('change', (event) => {
+  store.set('commuteBuffer', event.currentTarget.value);
+  event.currentTarget.value = commuteBuffer();
+  $('#routeComparison').textContent = '';
+});
+$('#commuteDirection').addEventListener('change', () => { $('#routeComparison').textContent = ''; });
+$('#compareRoutes').addEventListener('click', async (event) => {
+  const button = event.currentTarget, output = $('#routeComparison');
+  const direction = $('#commuteDirection').value;
+  button.disabled = true; output.textContent = 'Checking both routes…';
+  const data = await liveCommute(direction, true);
+  button.disabled = false;
+  if (direction !== $('#commuteDirection').value || !$('#commuteDialog').open) return;
+  if (!data?.ok) { output.textContent = data?.error || 'A route estimate is unavailable.'; return; }
+  const routes = [data.trip, data.alternative].filter(Boolean);
+  const toll = routes.find((route) => route.usesTolls);
+  const free = routes.find((route) => !route.usesTolls);
+  const buffer = commuteBuffer();
+  const values = [toll && `With tolls ${toll.minutes + buffer} min`, free && `Without tolls ${free.minutes + buffer} min`].filter(Boolean);
+  if (!toll || !free) values.push('No separate comparison route was available.');
+  output.textContent = `${values.join(' · ')}${buffer ? ` Includes ${buffer} min for parking and walking.` : ''}`;
+});
+$('#trackTrip').addEventListener('click', async (event) => {
+  const pending = store.get('activeTrip', null);
+  if (pending) {
+    const entry = arrivalRecord(pending, Date.now());
+    if (!entry) { $('#trackerStatus').textContent = 'Log a trip between 1 minute and 4 hours, or cancel it.'; return; }
+    store.set('commuteHistory', [entry, ...store.get('commuteHistory', [])].slice(0, 60));
+    store.set('activeTrip', null);
+    renderTracker();
+    return;
+  }
+  const button = event.currentTarget;
+  const direction = $('#commuteDirection').value;
+  const startedAt = Date.now();
+  const parking = commuteBuffer();
+  button.disabled = true;
+  const result = await liveCommute(direction, false, true);
+  store.set('activeTrip', { direction, startedAt, estimate: result?.trip ? result.trip.minutes + parking : null, parking });
+  button.disabled = false;
+  renderTracker();
+});
+$('#cancelTrip').addEventListener('click', () => { store.set('activeTrip', null); renderTracker(); });
 
 /* ---------------- car mode ---------------- */
 // Big targets for a phone in a dash mount: back, play, next. Nothing to read twice.
@@ -884,7 +1155,9 @@ $('#pcPrev').addEventListener('click', prev);
 function applySpeed() { audio.playbackRate = speed; $('#pcSpeed').textContent = `${speed}×`; renderSettings(); }
 $('#pcSpeed').addEventListener('click', () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; store.set('speed', speed); applySpeed(); });
 $('#playDrive').addEventListener('click', () => {
-  if (queueKind === 'briefing' && !audio.paused) { audio.pause(); return; }
+  if (['briefing', 'cut'].includes(queueKind) && !audio.paused) { audio.pause(); return; }
+  const length = store.get('listeningLength', 'full');
+  if (length !== 'full' || spoilersHidden()) { playCut(length); return; }
   const p = resumable();
   if (p) startBriefing(p.index, Math.max(0, p.time - 3)); else startBriefing(0, 0);
 });
@@ -894,13 +1167,19 @@ function resumable() {
   const p = store.get('progress', null);
   return p && briefing && p.date === bkey() && (p.abs || 0) > 20 ? p : null;
 }
-function renderDriveCard() {
+function renderDriveCard({ resetMeta = false } = {}) {
   if (!briefing) return;
   const p = resumable();
+  const selected = store.get('listeningLength', 'full');
+  if (selected !== 'full' || spoilersHidden()) {
+    $('#playDriveMeta').textContent = selected === 'full' ? 'Sports results hidden' : `${selected}-minute edition`;
+  } else if (!p && resetMeta) {
+    $('#playDriveMeta').textContent = `${mins(briefing.full?.seconds || briefing.totalSeconds)} min with Maya and Theo, ${briefing.stories.length} stories`;
+  }
   const total = briefing.totalSeconds || briefing.full?.seconds || 0;
-  $('#playDriveLabel').textContent = p ? 'Pick up where you left off' : (briefing.edition === 'pm' ? 'Your drive home' : briefing.weekend ? 'Your weekend show' : 'Your drive');
-  if (p && total) $('#playDriveMeta').textContent = `${mins(p.abs)} of ${mins(total)} min in, ${mins(total - p.abs)} min to go`;
-  $('#startOver').hidden = !p;
+  $('#playDriveLabel').textContent = p && !spoilersHidden() && store.get('listeningLength', 'full') === 'full' ? 'Pick up where you left off' : (briefing.edition === 'pm' ? 'Your drive home' : briefing.weekend ? 'Your weekend show' : 'Your drive');
+  if (p && total && !spoilersHidden() && store.get('listeningLength', 'full') === 'full') $('#playDriveMeta').textContent = `${mins(p.abs)} of ${mins(total)} min in, ${mins(total - p.abs)} min to go`;
+  $('#startOver').hidden = !p || spoilersHidden() || store.get('listeningLength', 'full') !== 'full';
   const d = briefing.drive;
   const wx = d?.wx;
   $('#driveCond').hidden = !wx?.drive && !d?.line;
@@ -960,7 +1239,7 @@ async function loadLive(refresh = false) {
 }
 function renderLive() {
   const lastSeen = store.get('liveSeen', 0);
-  const items = (live.items || []).filter((it) => liveFilter === 'all' || it.cat === liveFilter);
+  const items = visibleStories(live.items).filter((it) => liveFilter === 'all' || it.cat === liveFilter);
   const fresh = (live.items || []).filter((it) => Date.parse(it.published) > lastSeen).length;
   $('#liveSince').textContent = lastSeen ? `${fresh} new since you last looked` : `Updated ${ago(live.builtAt)}`;
   $('#liveChips').innerHTML = CATS.map(([id, label]) => `<button class="chip ${liveFilter === id ? 'is-on' : ''}" data-cat="${id}" type="button">${label}</button>`).join('');
@@ -1005,7 +1284,7 @@ async function checkLiveDot() {
 
 /* ---------------- saved ---------------- */
 function renderSaved() {
-  const list = savedList();
+  const list = visibleStories(savedList());
   $('#savedList').innerHTML = list.length
     ? list.map((s) => rowHTML(s, { removable: true })).join('')
     : '<div class="empty"><h2 class="h2">Nothing saved yet</h2><p>Tap the bookmark on any story to keep it here, even after the day’s show changes.</p></div>';
@@ -1234,6 +1513,7 @@ function renderSettings() {
   $$('#leaveSeg button').forEach((b) => b.addEventListener('click', () => { store.set('homeTime', b.dataset.v); renderSettings(); savePrefs({ homeTime: b.dataset.v }); }));
   const pmOn = store.get('pmShow', true);
   $('#pmShow').checked = pmOn;
+  $('#hideScores').checked = spoilersHidden();
   const wk = store.get('weekend', 'light');
   $('#weekendSeg').innerHTML = WEEKEND.map(([v, l]) => `<button type="button" class="${wk === v ? 'is-on' : ''}" data-v="${v}">${l}</button>`).join('');
   $$('#weekendSeg button').forEach((b) => b.addEventListener('click', () => { store.set('weekend', b.dataset.v); renderSettings(); savePrefs({ weekend: b.dataset.v }); }));
@@ -1266,6 +1546,22 @@ async function savePrefs(patch) {
 async function loadPrefs() {
   try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); store.set('homeTime', d.prefs.homeTime || '17:00'); store.set('pmShow', d.prefs.pmShow !== false); renderSettings(); } } catch {}
 }
+$('#hideScores').addEventListener('change', (event) => {
+  store.set('hideScores', event.currentTarget.checked);
+  cutRequest++;
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  queue = [];
+  queueKind = null;
+  $('#playDrive').classList.remove('busy');
+  $('#player').hidden = true;
+  document.body.classList.remove('has-player');
+  renderToday({});
+  if (live) renderLive();
+  renderSaved();
+  loadTicker();
+});
 $('#lockBtn').addEventListener('click', () => { if (store.get('key', '')) { store.set('key', ''); renderSettings(); toast('Locked'); } else askPasscode(); });
 $('#mixReset').addEventListener('click', async () => { store.set('interests', { scores: {}, day: dayNum() }); renderSettings(); const d = await api('/api/prefs', { method: 'POST', json: { resetInterests: true } }); if (d.ok) toast('Your mix is back to even'); });
 

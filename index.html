@@ -68,11 +68,21 @@
       <div class="route" id="driveRoute" hidden></div>
       <p class="drive-alert" id="driveAlert" hidden></p>
       <p class="drive-traffic" id="driveTraffic" hidden></p>
+      <div class="seg drive-editions" id="lengthSeg" role="group" aria-label="Listening length">
+        <button type="button" data-length="5" aria-pressed="false">5 min</button>
+        <button type="button" data-length="15" aria-pressed="false">15 min</button>
+        <button type="button" data-length="full" aria-pressed="true" class="is-on">Full show</button>
+      </div>
       <div class="drive-track"><div class="drive-fill" id="driveFill"></div></div>
       <button class="link-btn drive-over" type="button" id="startOver" hidden>Start over</button>
     </section>
+      <div class="drive-actions">
+        <button class="btn" id="leavingNow" type="button">Leaving now</button>
+        <button class="btn btn-ghost" id="commuteOpen" type="button">Commute tracker</button>
+      </div>
     <p class="offline-state" id="offlineState"></p>
 
+    <div id="nextGames" class="next-games" hidden></div>
     <div id="sparkWrap"></div>
 
     <div class="section-row" id="moreHead" hidden><h2 class="h2">More for you</h2><button class="link-btn" type="button" id="skimAll">Skim all</button></div>
@@ -157,6 +167,11 @@
       <p class="hint">On weekdays, live traffic checks run from 2:45 to 6:00 PM. The drive-home show uses your usual leave time for its first forecast. Open the Drive card or Car Mode for the latest estimate.</p>
       <div class="seg" id="leaveSeg"></div>
       <label class="toggle"><input type="checkbox" id="pmShow"> <span>Make a drive-home show</span></label>
+    </div>
+    <div class="setting">
+      <h3>Sports spoilers</h3>
+      <label class="toggle"><input type="checkbox" id="hideScores"> <span>Hide scores and sports results in the app</span></label>
+      <p class="hint">Upcoming games stay visible. Listening in the app skips sports results while this is on.</p>
     </div>
     <div class="setting">
       <h3>Weekend show</h3>
@@ -279,6 +294,7 @@
     <button class="car-btn car-main" id="carPlay" type="button" aria-label="Play or pause"><svg viewBox="0 0 24 24" class="i-play"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
     <button class="car-btn" id="carNext" type="button" aria-label="Next story"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5.5v13L15 12z"/></svg></button>
   </div>
+  <button class="car-back15" id="carLeaving" type="button">Leaving now</button>
   <button class="car-back15" id="carBack15" type="button">Back 15 seconds</button>
 </div>
 
@@ -291,6 +307,20 @@
   <button class="tab" data-view="words" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="11" rx="4"/><path d="M8 11.5v4M6 13.5h4"/><circle cx="15.5" cy="12.5" r=".9"/><circle cx="17.5" cy="14.8" r=".9"/></svg><span>Play</span></button>
 </nav>
 
+<dialog id="commuteDialog" class="utility-dialog" aria-labelledby="commuteDialogTitle">
+  <header><h2 id="commuteDialogTitle">Commute tracker</h2><button class="btn btn-ghost" id="commuteClose" type="button">Done</button></header>
+  <label>Direction <select id="commuteDirection"><option value="home">Office to home</option><option value="work">Home to office</option></select></label>
+  <label>Parking and walking buffer <input id="commuteBuffer" type="number" min="0" max="30" inputmode="numeric" value="0"> min</label>
+  <div class="drive-actions"><button class="btn btn-ghost" id="compareRoutes" type="button">Compare routes</button><button class="btn" id="trackTrip" type="button">Start trip</button><button class="btn btn-ghost" id="cancelTrip" type="button" hidden>Cancel trip</button></div>
+  <p id="routeComparison" aria-live="polite"></p>
+  <p id="trackerStatus" aria-live="polite"></p>
+  <div id="tripHistory"></div>
+</dialog>
+<dialog id="quickDialog" class="utility-dialog" aria-labelledby="quickTitle">
+  <header><h2 id="quickTitle">Leaving now</h2><button class="btn btn-ghost" id="quickClose" type="button">Done</button></header>
+  <p id="quickText" aria-live="polite"></p>
+  <button class="btn" id="quickPlay" type="button" disabled>Play update</button>
+</dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/app.js" type="module"></script>
 </body>

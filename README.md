@@ -53,6 +53,10 @@ Both are listed as cards in Nikki's Toolbox.
 - **Passcode**: changing settings, rebuilding, push setup and forced live refreshes need the passcode, entered once per phone. Live-item audio is open, capped at 40 new clips a day for phones without the passcode. Reading the show and the live feed stays open.
 - Installable PWA with an offline app shell and offline audio.
 
+- **Leaving now and commute history**: the Drive card and Car Mode pull a current route estimate and up to two news updates. In Commute tracker, compare the toll options, set a parking and walking buffer, and tap Start trip and I’ve arrived. Trip records stay on the current device.
+- **Short editions and sports spoilers**: choose five minutes, fifteen minutes, or the full show. Short editions prioritize important unheard stories and have their own opening and sign-off. The sports spoiler setting is per device and skips results in app playback. Upcoming games remain visible. Existing podcast audio follows the published episode.
+- **Story updates and corrections**: the drive-home edition can follow up on a morning story when fresh source text supports a development. The reader identifies the earlier story, accepts listening feedback, and can suggest a correction with a quoted source. Saving a correction shows it in the reader on this device.
+
 ## How it works
 
 Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan the rundown (one AI call, nudged by her mix and the weekend rules) while fetching drive conditions → write stories in batches of 5 → write the cold open, drive segment, Lightning Round and sign-off → voice every segment (paced to the free tier's 5 requests a minute) → join the clips and theme music into one MP3 with chapters → save to Blob storage. A full build takes about 6–7 minutes.

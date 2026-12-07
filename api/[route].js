@@ -17,6 +17,7 @@ const routes = {
   newsletters: () => import('../lib/handlers/newsletters.js'),
   reddit: () => import('../lib/handlers/reddit.js'),
   commute: () => import('../lib/handlers/commute.js'),
+  factcheck: () => import('../lib/handlers/factcheck.js'),
   ticker: () => import('../lib/handlers/ticker.js'),
   morning: () => import('../lib/handlers/morning.js'),
   evening: () => import('../lib/handlers/evening.js'),
