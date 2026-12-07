@@ -549,9 +549,28 @@ function buildQueue() {
     return b.full.chapters.map((c) => ({ id: c.id, url: b.full.url, start: c.start, end: c.end, ...label(c.id) }));
   }
   const segs = [];
-  if (b.intro?.audio?.url) segs.push({ id: 'intro', url: b.intro.audio.url, ...label('intro') });
-  b.stories.forEach((s) => s.audio?.url && segs.push({ id: s.id, url: s.audio.url, ...label(s.id) }));
-  if (b.outro?.audio?.url) segs.push({ id: 'outro', url: b.outro.audio.url, ...label('outro') });
+  const add = (seg, id = seg?.id) => {
+    if (seg?.audio?.url) segs.push({ id: seg.id, url: seg.audio.url, ...label(id) });
+  };
+  const parts = (seg) => seg?.parts?.forEach((part) => add(part, seg.id));
+  add(b.intro);
+  add(b.drive);
+  parts(b.spark);
+  const stories = b.stories.filter((s) => s.audio?.url);
+  const lastSports = stories.findLastIndex((s) => s.cat === 'sports');
+  const after = b.scoreboard?.audio?.url ? (lastSports < 0 ? stories.length - 1 : lastSports) : -1;
+  stories.forEach((story, i) => {
+    add(story);
+    if (i === after) add(b.scoreboard);
+    else if (story.toss?.toStoryId === stories[i + 1]?.id && story.toss?.audio?.url) {
+      segs.push({ id: story.toss.id, url: story.toss.audio.url, title: story.headline, kicker: 'Handoff' });
+    }
+  });
+  parts(b.buzz);
+  parts(b.trivia);
+  add(b.lightning);
+  parts(b.mystery);
+  add(b.outro);
   return segs;
 }
 
@@ -729,45 +748,88 @@ function wxIcon(sky = '') {
   else body = `<g transform="translate(0 2)">${sun}</g>`;
   return `<svg viewBox="0 0 52 52">${body}</svg>`;
 }
-// Home → Main Street, coloured by how traffic compares with usual.
+// Show the source time even when an episode is playing from an earlier download.
+const trafficClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit',
+});
+function trafficTime(at) {
+  const time = Date.parse(at);
+  return Number.isFinite(time) ? trafficClock.format(time) : '';
+}
+function trafficDelay(t) {
+  if (t.delayMinutes >= 3) return `${t.delayMinutes} min slower than usual`;
+  if (t.mode === 'live' && t.trafficDelayMinutes >= 3) return `${t.trafficDelayMinutes} min above free flow`;
+  return t.mode === 'live' ? 'Live estimate' : 'TomTom estimate';
+}
 function renderRoute(t, label) {
   if (!t) { $('#driveRoute').hidden = true; return; }
-  const level = t.delayMinutes >= 8 || t.incidents?.some((i) => i.delayMin >= 5) ? 'bad' : t.delayMinutes >= 3 ? 'slow' : 'ok';
-  const word = { ok: 'Normal traffic', slow: `${t.delayMinutes} min slower`, bad: `${t.delayMinutes} min slower` }[level];
+  const delay = Math.max(t.delayMinutes || 0, t.mode === 'live' ? t.trafficDelayMinutes || 0 : 0);
+  const level = delay >= 8 || t.incidents?.some((i) => i.delayMin >= 5 || i.kind === 'road closure') ? 'bad' : delay >= 3 ? 'slow' : 'ok';
   const inc = t.incidents?.[0];
+  const road = t.via?.find((name) => /\b288\b/.test(name));
+  const details = [label, t.at && trafficTime(t.at) ? `checked ${trafficTime(t.at)}` : '',
+    road, t.usesTolls ? 'tolls' : '', t.arrive ? `arrive ${t.arrive}` : ''].filter(Boolean).join(' · ');
   $('#driveRoute').className = `route route-${level}`;
-  const arrive = t.arrive ? String(t.arrive).replace(' ', '\u00a0') : '';
   $('#driveRoute').innerHTML = `
     <div class="route-track" aria-hidden="true">
       <span class="route-home"></span>
       <span class="route-line">${inc ? '<span class="route-inc"></span>' : ''}</span>
       <svg class="route-pin" viewBox="0 0 16 22"><path d="M8 0a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8z"/><circle cx="8" cy="8" r="3" fill="var(--surface)"/></svg>
     </div>
-    <div class="route-labels"><span>${t.home ? 'Main St' : 'Home'}</span><strong>${t.minutes} min</strong><span>${t.home ? 'Home' : 'Main St'}</span></div>
-    <p class="route-note"><strong>${esc(word)}${inc ? ` · ${esc(cap(inc.kind))}${inc.road ? ` on ${esc(inc.road)}` : ''}` : ''}</strong><span>${esc(label.replace(/^Expected at /, 'Leave '))}${arrive ? `, arrive ${arrive}` : ''}</span></p>`;
+    <div class="route-labels"><span>${t.home ? 'Main St' : 'Home'}</span><strong>${esc(t.minutes)} min</strong><span>${t.home ? 'Home' : 'Main St'}</span></div>
+    <p class="route-note"><strong>${esc(trafficDelay(t))}${inc ? ` · ${esc(cap(inc.kind))}${inc.road ? ` on ${esc(inc.road)}` : ''}` : ''}</strong><span>${esc(details)}</span></p>`;
   $('#driveRoute').hidden = false;
 }
 
-/* ---------------- live traffic to work ---------------- */
-// Weekday mornings (4 to 9 AM Houston time): live drive time on the drive card
-// and in car mode, refreshed every 3 minutes while the app is open.
-function houstonNow() { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(new Date()); return { day: p.find((x) => x.type === 'weekday').value, hour: Number(p.find((x) => x.type === 'hour').value) % 24 }; }
-async function loadTraffic() {
+let liveTraffic = null;
+let trafficRequest = 0;
+function houstonNow() {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
+  return { day: parts.find((x) => x.type === 'weekday').value, hour: Number(parts.find((x) => x.type === 'hour').value) };
+}
+function trafficWindow() {
   const { day, hour } = houstonNow();
-  const homeWay = hour >= 13 && hour < 20;
-  const show = !['Sat', 'Sun'].includes(day) && ((hour >= 4 && hour < 10) || homeWay);
+  if (['Sat', 'Sun'].includes(day)) return null;
+  if (hour >= 4 && hour < 10) return 'work';
+  if (hour >= 13 && hour < 20) return 'home';
+  return null;
+}
+function renderTraffic() {
+  const dir = trafficWindow();
   const el = $('#driveTraffic'), car = $('#carTraffic');
-  if (!show) { el.hidden = true; car.hidden = true; return; }
-  const d = await api(`/api/commute${homeWay ? '?dir=home' : ''}`, { quiet: true }).catch(() => null);
-  const t = d?.ok ? d.trip : null;
-  if (!t) { el.hidden = true; car.hidden = true; return; }
-  const inc = t.incidents?.[0];
-  const text = `Right now: ${t.minutes} min ${t.home ? 'home' : 'to work'}, ${t.delayMinutes >= 3 ? `${t.delayMinutes} min slower than usual` : 'normal traffic'}${inc ? `. ${inc.kind[0].toUpperCase()}${inc.kind.slice(1)}${inc.road ? ` on ${inc.road}` : ''}` : ''}`;
-  el.textContent = text; car.textContent = text;
-  el.classList.toggle('slow', t.delayMinutes >= 8 || Boolean(inc && inc.delayMin >= 5));
-  car.classList.toggle('slow', el.classList.contains('slow'));
-  el.hidden = true; car.hidden = false;
-  renderRoute(t, 'Right now');
+  const active = liveTraffic?.dir === dir ? liveTraffic : null;
+  const trip = active?.trip;
+  const fresh = trip && Date.now() - Date.parse(trip.at) < 5 * 60e3;
+  if (fresh) {
+    const note = `Live at ${trafficTime(trip.at)} · ${trip.minutes} min ${trip.home ? 'home' : 'to work'}`;
+    car.textContent = [note, trip.incidents?.[0] ? cap(trip.incidents[0].kind) : ''].filter(Boolean).join(' · ');
+    car.classList.toggle('slow', trip.delayMinutes >= 8 || trip.trafficDelayMinutes >= 8 || trip.incidents?.[0]?.kind === 'road closure');
+    car.hidden = false;
+    el.hidden = true;
+    renderRoute(trip, 'Live');
+    return;
+  }
+  const unavailable = Boolean(dir && active);
+  el.textContent = car.textContent = 'Live traffic unavailable';
+  car.classList.remove('slow');
+  el.hidden = car.hidden = !unavailable;
+  const saved = briefing?.drive?.trip;
+  const matchingEdition = !dir || Boolean(saved?.home) === (dir === 'home');
+  const savedCheck = saved?.mode === 'live' || saved?.departAt === 'now';
+  const sameDay = saved && new Date(saved.at).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }) ===
+    new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const forecast = `Forecast for ${trafficTime(saved?.departAt) || (saved?.home ? briefing.drive.leave || 'the drive home' : '6:30 AM')}`;
+  renderRoute(!briefing?.weekend && sameDay && matchingEdition ? saved : null, savedCheck ? 'Earlier traffic check' : forecast);
+}
+
+async function loadTraffic() {
+  const dir = trafficWindow();
+  const request = ++trafficRequest;
+  if (!dir) { liveTraffic = null; renderTraffic(); return; }
+  const d = await api(`/api/commute${dir === 'home' ? '?dir=home' : ''}`, { quiet: true }).catch(() => null);
+  if (request !== trafficRequest || dir !== trafficWindow()) return;
+  liveTraffic = { dir, trip: d?.ok ? d.trip : null };
+  renderTraffic();
 }
 setTimeout(loadTraffic, 1500);
 setInterval(() => { if (document.visibilityState === 'visible') loadTraffic(); }, 3 * 60e3);
@@ -847,7 +909,7 @@ function renderDriveCard() {
     $('#driveTemp').textContent = `${wx.drive.temp}°`;
     $('#driveWx').textContent = briefing.edition === 'pm' ? `${cap(wx.drive.sky)} at ${d.leave || 'drive time'}${wx.evening ? `, ${wx.evening.temp}° later tonight` : ''}, ${wx.rainChance}% chance of rain today` : `${cap(wx.drive.sky)} at 6:30, high ${wx.high}°, ${wx.rainChance}% chance of rain`;
   } else { $('#driveWxIcon').innerHTML = wxIcon(''); $('#driveTemp').textContent = ''; $('#driveWx').textContent = d?.line || ''; }
-  if (!briefing.weekend && d?.trip) renderRoute(d.trip, briefing.edition === 'pm' ? `Leaving at ${d.leave || 'drive time'}` : 'Expected at 6:30');
+  renderTraffic();
   $('#driveAlert').textContent = d?.alerts?.length ? d.alerts.map((a) => a.event).join(', ') : '';
   $('#driveAlert').hidden = !d?.alerts?.length;
 }
