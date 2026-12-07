@@ -1226,7 +1226,7 @@ $('#quizBtn').addEventListener('click', () => { quizScore = 0; quizN = 0; quizQu
 
 /* ---------------- settings ---------------- */
 const WEEKEND = [['light', 'Light, 10 stories'], ['full', 'Same as weekdays'], ['off', 'Off']];
-const LEAVE = ['15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30'];
+const LEAVE = ['15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30'];
 const fmtLeave = (t) => { const [h, m] = t.split(':').map(Number); return `${h - 12}:${String(m).padStart(2, '0')}`; };
 function renderSettings() {
   const lv = store.get('homeTime', '17:00');
