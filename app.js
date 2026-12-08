@@ -22,6 +22,7 @@ let briefing = null;
 let queue = [];
 let qIndex = 0;
 let queueKind = null;
+let queueEdition = '';
 let live = null;
 let liveFilter = 'all';
 
@@ -128,43 +129,71 @@ function toggleSave(story) {
 }
 
 /* ---------------- today ---------------- */
-// Reload when the current show changes under an open app (new day, or noon on a weekday).
+// The backend schedules shows in Houston time. Keep looking for the PM
+// edition after noon even if the morning episode was already rendered.
+const showSlot = () => `${currentHoustonDate()}-${houstonNow().hour >= 12 ? 'pm' : 'am'}`;
 let shownFor = '';
-const showSlot = () => { const d = new Date(); return `${d.toDateString()}-${d.getHours() >= 12 ? 'pm' : 'am'}`; };
 let edition = 'auto';
+let pmReady = false;
+let briefingRequest = 0;
+let briefingCheck = 0;
+let buildingRetry;
 async function loadBriefing() {
-  $('#featured').innerHTML = '<div class="feat skeleton"></div>';
+  clearTimeout(buildingRetry);
+  const request = ++briefingRequest;
+  const requested = edition;
+  briefingCheck = Date.now();
+  if (!briefing) $('#featured').innerHTML = '<div class="feat skeleton"></div>';
   let data = null;
   try {
-    const r = await fetch(`/api/briefing?edition=${edition}`, { cache: 'no-store' });
+    const r = await fetch(`/api/briefing?edition=${requested}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error('Briefing unavailable');
     data = await r.json();
-    if (data.briefing) store.set('lastBriefing', data.briefing);
+    if (data.briefing) {
+      const key = data.briefing.edition === 'pm' ? 'pm' : 'am';
+      store.set(`lastBriefing.${key}`, data.briefing);
+    }
   } catch {
-    const cached = store.get('lastBriefing', null);
+    const cachedEdition = requested === 'auto' ? showSlot().split('-').at(-1) : requested;
+    const legacy = store.get('lastBriefing', null);
+    const cached = store.get(`lastBriefing.${cachedEdition}`, null) ||
+      ((legacy?.edition || 'am') === cachedEdition ? legacy : null);
     if (cached) data = { briefing: cached, stale: true, offline: true };
   }
+  if (request !== briefingRequest) return;
   briefing = data?.briefing || null;
-  // Morning / Drive home switch, once the evening show exists.
-  const both = Boolean(data?.editions?.pm);
-  $('#editionSeg').hidden = !both;
-  if (both) {
-    const cur = briefing?.edition === 'pm' ? 'pm' : 'am';
-    $('#editionSeg').innerHTML = [['am', 'Morning show'], ['pm', 'Drive home']].map(([v, l]) => `<button type="button" class="${cur === v ? 'is-on' : ''}" data-ed="${v}" aria-pressed="${cur === v}">${l}</button>`).join('');
-    $$('#editionSeg button').forEach((b) => b.addEventListener('click', () => { if (b.classList.contains('is-on')) return; edition = b.dataset.ed; loadBriefing(); }));
-  }
-  renderToday(data || {});
-  if (data?.building) setTimeout(loadBriefing, 30000);
+  if (data?.editions) pmReady = Boolean(data.editions.pm);
   shownFor = showSlot();
+  const switcher = $('#editionSeg');
+  switcher.hidden = false;
+  switcher.innerHTML = [['auto', 'Auto'], ['am', 'Morning show'], ['pm', 'Drive home']].map(([v, label]) =>
+    `<button type="button" class="${requested === v ? 'is-on' : ''}" data-ed="${v}" aria-pressed="${requested === v}">${label}</button>`).join('');
+  $$('#editionSeg button').forEach((button) => button.addEventListener('click', () => {
+    if (edition === button.dataset.ed) return;
+    edition = button.dataset.ed;
+    loadBriefing();
+  }));
+  renderToday({ ...data, waitingForEvening: requested === 'pm' });
+  if (data?.building) buildingRetry = setTimeout(loadBriefing, 30_000);
 }
-const recheckShow = () => { if (edition === 'auto' && shownFor && showSlot() !== shownFor && !document.hidden) loadBriefing(); };
+const recheckShow = () => {
+  if (document.hidden || !shownFor || Date.now() - briefingCheck < 20_000) return;
+  const slot = showSlot();
+  if (slot !== shownFor || (slot.endsWith('-pm') && edition === 'auto' && !pmReady) ||
+      (edition === 'pm' && !briefing)) loadBriefing();
+};
 document.addEventListener('visibilitychange', recheckShow);
-setInterval(recheckShow, 5 * 60e3);
+setInterval(recheckShow, 60_000);
 
 const bkey = () => (briefing ? `${briefing.date}${briefing.edition === 'pm' ? '-pm' : ''}` : '');
 function heardSet() { return new Set(store.get(`heard.${bkey()}`, [])); }
-function markHeard(id) {
-  if (!briefing) return; const h = heardSet(); h.add(id); store.set(`heard.${bkey()}`, [...h]);
-  updateDriveProgress(); renderBubbles();
+function markHeard(id, key = bkey()) {
+  if (!key) return;
+  const h = new Set(store.get(`heard.${key}`, []));
+  h.add(id);
+  store.set(`heard.${key}`, [...h]);
+  updateDriveProgress();
+  renderBubbles();
 }
 const readSet = () => new Set(store.get(`read.${bkey()}`, []));
 function markRead(id) { if (!briefing) return; const r = readSet(); r.add(id); store.set(`read.${bkey()}`, [...r]); renderBubbles(); }
@@ -187,9 +216,14 @@ function renderToday(data) {
   tickClock();
   const b = briefing;
   if (!b) {
+    const evening = data.waitingForEvening;
+    $('#briefingEmpty h2').textContent = evening ? 'The drive-home show isn’t ready yet' : 'Today’s show isn’t ready yet';
+    $('#briefingEmpty p').textContent = evening ? 'It will appear here when it’s ready. You can still check live traffic with Leaving now.'
+      : data.building ? 'Building today’s show now. This page will update when it’s ready.'
+        : 'The morning show builds overnight. You can also build it now.';
+    $('#buildNowEmpty').hidden = evening || data.building;
     ['#featured', '#featuredDots', '#bubbles', '#stories', '#lightningWrap'].forEach((s) => { $(s).innerHTML = ''; });
     $('#briefingEmpty').hidden = false; $('#drive').hidden = true; $('#moreHead').hidden = true;
-    if (data.building) $('#briefingEmpty p').textContent = 'Building today’s show now. This page will update when it’s ready.';
     return;
   }
   $('#briefingEmpty').hidden = true; $('#drive').hidden = false;
@@ -600,7 +634,7 @@ function buildQueue() {
   if (!briefing) return [];
   const b = briefing;
   const label = (id) => {
-    if (id === 'intro') return { title: 'Cold open', kicker: b.edition === 'pm' ? 'Maya opens the drive home' : 'Maya opens the morning show' };
+    if (id === 'intro') return { title: b.edition === 'pm' ? 'Evening opening' : 'Morning opening', kicker: b.edition === 'pm' ? 'Maya opens the drive home' : 'Maya opens the morning show' };
     if (id === 'drive') return { title: b.edition === 'pm' ? 'Your drive home' : b.weekend ? 'Weekend weather' : 'Your drive', kicker: b.weekend ? 'Weather with Maya' : 'Weather and roads with Maya' };
     if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
     if (id === 'trivia') return { title: 'Trivia', kicker: 'Trivia with Theo' };
@@ -647,6 +681,7 @@ function startBriefing(index = 0, offset = 0) {
   cutRequest++;
   $('#playDrive').classList.remove('busy');
   queueKind = 'briefing';
+  queueEdition = bkey();
   queue = buildQueue();
   fullMode = Boolean(queue[0]?.start != null);
   if (!queue.length) { toast('No audio in this show yet'); return; }
@@ -691,7 +726,7 @@ function next() {
       const len = (seg.end ?? audio.duration) - (seg.start ?? 0);
       const into = (fullMode ? audio.currentTime - seg.start : audio.currentTime) / (len || 1);
       bump(storyCat(seg.storyId), into < 0.35 ? -1 : 0.5);
-      markHeard(seg.storyId);
+      markHeard(seg.storyId, queueEdition);
     }
     playAt(qIndex + 1);
   } else audio.pause();
@@ -704,10 +739,10 @@ function prev() {
 
 audio.addEventListener('ended', () => {
   const seg = queue[qIndex];
-  if (['briefing', 'cut'].includes(queueKind) && seg?.storyId) markHeard(seg.storyId);
+  if (['briefing', 'cut'].includes(queueKind) && seg?.storyId) markHeard(seg.storyId, queueEdition);
   if (['briefing', 'cut'].includes(queueKind) && !fullMode && qIndex < queue.length - 1) { playAt(qIndex + 1); return; }
   $('#player').classList.remove('is-playing');
-  if (queueKind === 'briefing') { store.set('progress', null); renderDriveCard(); }
+  if (queueKind === 'briefing' && store.get('progress', null)?.date === queueEdition) { store.set('progress', null); renderDriveCard(); }
 });
 audio.addEventListener('play', () => { $('#player').classList.add('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
 audio.addEventListener('pause', () => { $('#player').classList.remove('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
@@ -718,7 +753,7 @@ audio.addEventListener('timeupdate', () => {
   if (fullMode && queueKind === 'briefing') {
     const ci = chapterAt(t);
     if (ci !== lastChapter) {
-      if (queue[lastChapter]?.storyId && ci > lastChapter) { markHeard(queue[lastChapter].storyId); bump(storyCat(queue[lastChapter].storyId), 0.5); }
+      if (queue[lastChapter]?.storyId && ci > lastChapter) { markHeard(queue[lastChapter].storyId, queueEdition); bump(storyCat(queue[lastChapter].storyId), 0.5); }
       lastChapter = ci; qIndex = ci; showSegment(ci);
     }
     segStart = queue[ci].start; segEnd = queue[ci].end;
@@ -726,7 +761,7 @@ audio.addEventListener('timeupdate', () => {
   const d = segEnd - segStart;
   $('#playerBar').style.width = d > 0 ? `${Math.min(100, ((t - segStart) / d) * 100)}%` : '0';
   if (queueKind === 'briefing' && briefing && Math.round(t) % 5 === 0) {
-    store.set('progress', { date: bkey(), index: qIndex, time: t - (fullMode ? queue[qIndex].start : 0), abs: t });
+    store.set('progress', { date: queueEdition, index: qIndex, time: t - (fullMode ? queue[qIndex].start : 0), abs: t });
     updateDriveProgress();
   }
   // The car's progress bar shows this story, not the whole half hour.
@@ -829,12 +864,14 @@ renderListeningLength();
 async function playCut(length) {
   if (!briefing) return;
   const request = ++cutRequest;
+  const selectedEdition = bkey();
   const hidden = spoilersHidden();
   const stories = length === 'full' ? visibleStories(briefing.stories).filter((s) => s.audio?.url)
     : editionStories(briefing.stories, Number(length) * speed, { heard: heardSet(), spoilers: hidden });
   if (!stories.length) { toast('No story clips fit this edition yet.'); return; }
   const title = length === 'full' ? 'Full show' : `${length}-minute edition`;
-  const editionName = length === 'full' ? 'the spoiler-free edition' : `the ${length}-minute edition`;
+  const daypart = briefing.edition === 'pm' ? 'drive-home' : 'morning';
+  const editionName = length === 'full' ? `the spoiler-free ${daypart} edition` : `the ${length}-minute ${daypart} edition`;
   audio.pause();
   $('#playDrive').classList.add('busy');
   const [open, close] = await Promise.all([
@@ -849,7 +886,7 @@ async function playCut(length) {
     ...stories.map((story) => ({ id: story.id, storyId: story.id, title: story.headline, kicker: story.catLabel || title, url: story.audio.url })),
     ...(close?.url ? [tag('outro', 'Sign-off', close.url)] : []),
   ];
-  queueKind = 'cut'; fullMode = false;
+  queueKind = 'cut'; queueEdition = selectedEdition; fullMode = false;
   playAt(0);
 }
 
@@ -996,7 +1033,7 @@ async function leavingNow() {
     ? recent.briefing.stories : [];
   if (!stories.length) {
     const recentLive = await api('/api/live', { quiet: true }).catch(() => null);
-    const since = recent?.briefing?.date === currentHoustonDate() ? Date.parse(recent.briefing.builtAt) : Date.now() - 12 * 3600e3;
+    const since = Date.parse(recent?.morningBuiltAt || recent?.briefing?.builtAt) || Date.now() - 12 * 3600e3;
     stories = (recentLive?.items || []).filter((story) => Date.parse(story.published) >= since);
   }
   if (request !== quickRequest) return;
@@ -1155,7 +1192,7 @@ $('#pcPrev').addEventListener('click', prev);
 function applySpeed() { audio.playbackRate = speed; $('#pcSpeed').textContent = `${speed}×`; renderSettings(); }
 $('#pcSpeed').addEventListener('click', () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; store.set('speed', speed); applySpeed(); });
 $('#playDrive').addEventListener('click', () => {
-  if (['briefing', 'cut'].includes(queueKind) && !audio.paused) { audio.pause(); return; }
+  if (['briefing', 'cut'].includes(queueKind) && queueEdition === bkey() && !audio.paused) { audio.pause(); return; }
   const length = store.get('listeningLength', 'full');
   if (length !== 'full' || spoilersHidden()) { playCut(length); return; }
   const p = resumable();
@@ -1177,7 +1214,7 @@ function renderDriveCard({ resetMeta = false } = {}) {
     $('#playDriveMeta').textContent = `${mins(briefing.full?.seconds || briefing.totalSeconds)} min with Maya and Theo, ${briefing.stories.length} stories`;
   }
   const total = briefing.totalSeconds || briefing.full?.seconds || 0;
-  $('#playDriveLabel').textContent = p && !spoilersHidden() && store.get('listeningLength', 'full') === 'full' ? 'Pick up where you left off' : (briefing.edition === 'pm' ? 'Your drive home' : briefing.weekend ? 'Your weekend show' : 'Your drive');
+  $('#playDriveLabel').textContent = p && !spoilersHidden() && store.get('listeningLength', 'full') === 'full' ? 'Pick up where you left off' : (briefing.edition === 'pm' ? 'Your drive home' : briefing.weekend ? 'Your weekend show' : 'Morning show');
   if (p && total && !spoilersHidden() && store.get('listeningLength', 'full') === 'full') $('#playDriveMeta').textContent = `${mins(p.abs)} of ${mins(total)} min in, ${mins(total - p.abs)} min to go`;
   $('#startOver').hidden = !p || spoilersHidden() || store.get('listeningLength', 'full') !== 'full';
   const d = briefing.drive;
