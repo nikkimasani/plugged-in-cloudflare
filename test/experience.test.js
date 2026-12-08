@@ -29,3 +29,18 @@ test('door-to-door times compare to the parking-adjusted estimate', () => {
   assert.equal(arrivalRecord(start, 1_000 + 20_000), null);
   assert.equal(arrivalRecord({ ...start, estimate: null }, 1_000 + 26 * 60e3).difference, null);
 });
+
+test('commute history uses nearby Houston departures and the same direction', async () => {
+  const { typicalCommute } = await import('../experience.js');
+  const here = Date.parse('2026-12-08T12:25:00Z');
+  const history = [
+    ['2026-12-07T12:22:00Z', 'work', 31],
+    ['2026-12-04T12:29:00Z', 'work', 35],
+    ['2026-12-03T12:33:00Z', 'work', 32],
+    ['2026-12-02T22:30:00Z', 'home', 80],
+    ['2026-12-01T13:30:00Z', 'work', 65],
+    ['2026-09-01T11:30:00Z', 'work', 90],
+  ].map(([at, direction, actual]) => ({ startedAt: Date.parse(at), direction, actual }));
+  assert.deepEqual(typicalCommute(history, 'work', here), { low: 31, high: 35, count: 3 });
+  assert.equal(typicalCommute(history, 'home', here), null);
+});

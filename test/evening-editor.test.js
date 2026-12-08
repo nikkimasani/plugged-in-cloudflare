@@ -45,3 +45,21 @@ test('an explicit evening audio request never substitutes the morning episode', 
   assert.equal((await get('auto')).briefing, pm);
   assert.equal((await get('am')).briefing, am);
 });
+
+test('the strongest evening developments lead, then the remaining news stays grouped', async () => {
+  const { eveningRundown } = await import('../lib/evening-editor.js');
+  const stories = [{ cat: 'top', importance: 8 }, { cat: 'houston', importance: 5 },
+    { cat: 'tech', importance: 9 }, { cat: 'culture', importance: 4 }, { cat: 'sports', importance: 10 }];
+  assert.deepEqual(eveningRundown(stories).map((story) => story.cat), ['tech', 'top', 'houston', 'culture', 'sports']);
+});
+
+test('evening evidence requires a recent exact quote and repeats are flagged', async () => {
+  const { freshEvidence, repeatedHeadline } = await import('../lib/evening-editor.js');
+  const quote = 'The city council approved the new route on Tuesday.';
+  const since = Date.parse('2026-12-08T12:00:00Z');
+  const good = { summary: quote, published: '2026-12-08T17:00:00Z' };
+  assert.equal(freshEvidence(quote, [{ ...good, published: '2026-12-07T17:00:00Z' }], since), null);
+  assert.equal(freshEvidence('The city council delayed the vote until next Tuesday.', [good], since), null);
+  assert.equal(freshEvidence(quote, [good], since), good);
+  assert.equal(repeatedHeadline('Houston city council approves transit plan', [{ headline: 'City council approves Houston transit plan' }]), true);
+});

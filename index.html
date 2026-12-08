@@ -68,6 +68,8 @@
       <div class="route" id="driveRoute" hidden></div>
       <p class="drive-alert" id="driveAlert" hidden></p>
       <p class="drive-traffic" id="driveTraffic" hidden></p>
+      <button class="btn btn-ghost" id="unlockTraffic" type="button" hidden>Unlock live traffic</button>
+      <p class="hint" id="typicalDrive" hidden></p>
       <div class="seg drive-editions" id="lengthSeg" role="group" aria-label="Listening length">
         <button type="button" data-length="5" aria-pressed="false">5 min</button>
         <button type="button" data-length="15" aria-pressed="false">15 min</button>
@@ -286,6 +288,8 @@
 <div class="car" id="car" hidden role="dialog" aria-modal="true" aria-labelledby="carTitle">
   <div class="car-top"><span class="car-where" id="carWhere"></span><button class="car-close" id="carClose" type="button">Done</button></div>
   <p class="car-traffic" id="carTraffic" hidden></p>
+  <button class="car-back15" id="carUnlockTraffic" type="button" hidden>Unlock live traffic</button>
+  <button class="car-back15" id="carSwitchEdition" type="button" hidden></button>
   <h2 class="car-title" id="carTitle"></h2>
   <div class="car-progress"><div class="car-bar" id="carBar"></div></div>
   <p class="car-left" id="carLeft"></p>
@@ -319,6 +323,7 @@
 <dialog id="quickDialog" class="utility-dialog" aria-labelledby="quickTitle">
   <header><h2 id="quickTitle">Leaving now</h2><button class="btn btn-ghost" id="quickClose" type="button">Done</button></header>
   <p id="quickText" aria-live="polite"></p>
+  <button class="btn btn-ghost" id="quickUnlock" type="button" hidden>Unlock live traffic</button>
   <button class="btn" id="quickPlay" type="button" disabled>Play update</button>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
