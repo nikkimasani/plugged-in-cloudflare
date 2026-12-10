@@ -1432,25 +1432,35 @@ function maybeAutoOffline() {
 }
 
 /* ---------------- live ---------------- */
-async function loadLive(refresh = false) {
+let liveRefreshTimer;
+let liveRequest = 0;
+async function loadLive(refresh = false, attempts = 0) {
+  clearTimeout(liveRefreshTimer);
+  const request = ++liveRequest;
   const list = $('#liveList');
   if (!live) list.innerHTML = '<div class="skeleton" style="height:110px;margin-top:8px"></div><div class="skeleton" style="height:110px;margin-top:12px"></div>';
   $('#liveRefresh').classList.add('busy');
   try {
     const d = await api(`/api/live${refresh ? '?refresh=1' : ''}`, { quiet: true });
+    if (request !== liveRequest) return;
     if (!d.ok) throw new Error(d.error);
     live = d; store.set('liveCache', d);
+    if (d.refreshing && attempts < 6) liveRefreshTimer = setTimeout(() => {
+      if ($('#view-live.is-active, #view-trending.is-active')) loadLive(false, attempts + 1);
+    }, 12000);
   } catch {
+    if (request !== liveRequest) return;
     live = live || store.get('liveCache', null);
     if (!live) list.innerHTML = '<p class="hint">The live feed can’t load right now. Pull to refresh when you have signal.</p>';
-  } finally { $('#liveRefresh').classList.remove('busy'); }
+  } finally { if (request === liveRequest) $('#liveRefresh').classList.remove('busy'); }
   if (live) { renderLive(); renderReddit(); }
 }
 function renderLive() {
   const lastSeen = store.get('liveSeen', 0);
   const items = visibleStories(live.items).filter((it) => liveFilter === 'all' || it.cat === liveFilter);
   const fresh = (live.items || []).filter((it) => Date.parse(it.published) > lastSeen).length;
-  $('#liveSince').textContent = lastSeen ? `${fresh} new since you last looked` : `Updated ${ago(live.builtAt)}`;
+  $('#liveSince').textContent = live.refreshing ? `Refreshing · Last updated ${ago(live.builtAt)}`
+    : lastSeen ? `${fresh} new since you last looked` : `Updated ${ago(live.builtAt)}`;
   $('#liveChips').innerHTML = CATS.map(([id, label]) => `<button class="chip ${liveFilter === id ? 'is-on' : ''}" data-cat="${id}" type="button">${label}</button>`).join('');
   $$('#liveChips .chip').forEach((c) => c.addEventListener('click', () => { liveFilter = c.dataset.cat; renderLive(); }));
   $('#liveList').innerHTML = items.map((it, i) => {
@@ -1470,7 +1480,9 @@ function renderLive() {
   $$('#liveList [data-href]').forEach((el) => el.addEventListener('click', (e) => { if (!e.target.closest('button')) { const it = items.find((x) => x.link === el.dataset.href); if (it) bump(it.cat, 0.5); window.open(el.dataset.href, '_blank', 'noopener'); } }));
   $$('[data-speak]').forEach((btn) => btn.addEventListener('click', (e) => { e.stopPropagation(); speakItem(items[+btn.dataset.speak], btn); }));
   clearTimeout(renderLive._seen);
-  renderLive._seen = setTimeout(() => { store.set('liveSeen', Date.now()); $('#liveDot').hidden = true; }, 4000);
+  if (!live.refreshing) renderLive._seen = setTimeout(() => {
+    if ($('#view-live.is-active')) { store.set('liveSeen', Date.parse(live.builtAt) || Date.now()); $('#liveDot').hidden = true; }
+  }, 4000);
 }
 async function speakItem(it, btn) {
   btn.classList.add('busy');
