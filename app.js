@@ -1,4 +1,4 @@
-import { arrivalRecord, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
+import { arrivalRecord, compareTrafficWithTrips, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
 
 // Plugged In 2.0 — Nikki's morning news show + live feed.
 const $ = (s, el = document) => el.querySelector(s);
@@ -251,6 +251,7 @@ function renderToday(data) {
     $('#buildNowEmpty').hidden = evening || data.building;
     ['#featured', '#featuredDots', '#bubbles', '#stories', '#lightningWrap'].forEach((s) => { $(s).innerHTML = ''; });
     $('#briefingEmpty').hidden = false; $('#drive').hidden = true; $('#moreHead').hidden = true;
+    $('#sourceHeadlines').hidden = true;
     return;
   }
   $('#briefingEmpty').hidden = true; $('#drive').hidden = false;
@@ -307,6 +308,7 @@ function renderToday(data) {
 
   renderReddit();
   $('#sparkWrap').innerHTML = happyHourHTML(b.edition === 'pm' ? b.games?.happyHour : null) + sparkHTML(b.games?.spark);
+  bindBookActions(b.games?.spark?.book);
   // Even cards: each is the same height; long ones fade out and open on tap.
   fitSpark();
 
@@ -314,6 +316,10 @@ function renderToday(data) {
   const rest = stories.slice(3);
   $('#moreHead').hidden = !rest.length;
   $('#stories').innerHTML = rest.map((s) => rowHTML(s)).join('');
+  const linked = visibleStories(b.sourceHeadlines || []);
+  $('#sourceHeadlines').hidden = !linked.length;
+  $('#sourceHeadlines ul').innerHTML = linked.map((item) =>
+    `<li><a href="${esc(item.link)}" target="_blank" rel="noopener">${esc(item.title)}</a><small>${esc(item.outlet)}</small></li>`).join('');
   $('#lightningWrap').innerHTML = lightningHTML(spoilersHidden() ? null : b.lightning);
   $('[data-lightning-play]')?.addEventListener('click', () => { const idx = buildQueue().findIndex((q) => q.id === 'lightning'); if (idx >= 0) startBriefing(idx, 0); });
 
@@ -442,22 +448,64 @@ function fitSpark() {
     const room = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     if (inner && inner.scrollHeight > room + 1) {
       c.classList.add('long');
-      c.insertAdjacentHTML('beforeend', '<span class="spk-fade">Tap to read more</span>');
-      c.addEventListener('click', () => { const open = c.classList.toggle('open'); c.querySelector('.spk-fade').textContent = open ? 'Show less' : 'Tap to read more'; });
+      c.insertAdjacentHTML('beforeend', '<button type="button" class="spk-fade" aria-expanded="false">Read more</button>');
+      const expand = c.querySelector('.spk-fade');
+      c.addEventListener('click', (event) => {
+        if (event.target !== expand && event.target.closest('a,button')) return;
+        const open = c.classList.toggle('open');
+        expand.textContent = open ? 'Show less' : 'Read more';
+        expand.setAttribute('aria-expanded', String(open));
+      });
     }
   });
   requestAnimationFrame(run); setTimeout(run, 400);
   if (document.fonts?.ready) document.fonts.ready.then(run);
 }
 
+const bookButtons = [['more', 'More like this'], ['less', 'Less like this'], ['read', 'Already read']];
+let bookFeedback = {};
+function bookActions(book) {
+  const current = bookFeedback[book.id]?.action || store.get(`bookVote.${book.title}|${book.author}`, '');
+  return `<div class="spk-actions" role="group" aria-label="Book pick preferences">${bookButtons.map(([value, label]) =>
+    `<button type="button" data-book-action="${value}" aria-pressed="${current === value}">${label}</button>`).join('')}</div>`;
+}
+function bindBookActions(book) {
+  if (!book) return;
+  const buttons = $$('#sparkWrap [data-book-action]');
+  if (book.id && !bookFeedback[book.id]) {
+    api(`/api/book-feedback?id=${encodeURIComponent(book.id)}`, { quiet: true }).then((result) => {
+      if (!result.ok || bookFeedback[book.id] || !result.entry) return;
+      bookFeedback[book.id] = result.entry;
+      buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.bookAction === result.entry.action)));
+    }).catch(() => {});
+  }
+  for (const button of buttons) button.onclick = async () => {
+    const action = button.dataset.bookAction;
+    if (button.getAttribute('aria-pressed') === 'true') return;
+    buttons.forEach((element) => { element.disabled = true; });
+    try {
+      const result = await api('/api/book-feedback', { method: 'POST', quiet: true,
+        json: { title: book.title, author: book.author, genre: book.genre, action } });
+      if (result.locked) { askPasscode(() => button.click()); return; }
+      if (!result.ok) throw new Error('Feedback unavailable');
+      if (book.id) bookFeedback[book.id] = result.entry;
+      store.set(`bookVote.${book.title}|${book.author}`, action);
+      buttons.forEach((element) => element.setAttribute('aria-pressed', String(element === button)));
+      toast(action === 'read' ? 'Marked as read' : 'Saved for future book picks');
+    } catch { toast('Couldn’t save your book preference. Try again.'); }
+    finally { buttons.forEach((element) => { element.disabled = false; }); }
+  };
+}
+
+const sparkSourceLink = (link) => link?.url ? `<a class="spk-link" href="${esc(link.url)}" target="_blank" rel="noopener">${esc(link.label)}</a>` : '';
 function sparkHTML(sp) {
   if (!sp) return '';
   const hasAudio = (briefing?.full?.chapters || []).some((c) => c.id === 'spark');
   const cards = [];
-  if (sp.quote) cards.push(`<article class="spk spk-quote"><span class="spk-k">Quote of the day</span><blockquote>${esc(sp.quote.text)}</blockquote><p class="spk-by">${esc(sp.quote.by)}${sp.quote.source ? `<span class="spk-src">, ${esc(sp.quote.source)}</span>` : ''}</p>${sp.quote.context ? `<p class="spk-note">${esc(sp.quote.context)}</p>` : ''}</article>`);
-  if (sp.fact) cards.push(`<article class="spk spk-fact"><span class="spk-k">Fun fact</span><h3>${esc(sp.fact.title)}</h3><p>${esc(sp.fact.text)}</p></article>`);
+  if (sp.quote) cards.push(`<article class="spk spk-quote"><span class="spk-k">Quote of the day</span><blockquote>${esc(sp.quote.text)}</blockquote><p class="spk-by">${esc(sp.quote.by)}${sp.quote.source ? `<span class="spk-src">, ${esc(sp.quote.source)}</span>` : ''}</p>${sp.quote.context ? `<p class="spk-note">${esc(sp.quote.context)}</p>` : ''}${sparkSourceLink(sp.quote.link)}</article>`);
+  if (sp.fact) cards.push(`<article class="spk spk-fact"><span class="spk-k">Fun fact</span><h3>${esc(sp.fact.title)}</h3><p>${esc(sp.fact.text)}</p>${sparkSourceLink(sp.fact.link)}</article>`);
   if (sp.poem) cards.push(`<article class="spk spk-poem"><span class="spk-k">Today’s poem${sp.poem.form ? `, ${esc(sp.poem.form.toLowerCase())}` : ''}</span>${sp.poem.title ? `<h3>${esc(sp.poem.title)}</h3>` : ''}<div class="spk-lines">${sp.poem.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</div><p class="spk-note">Written for today’s show</p></article>`);
-  if (sp.book) cards.push(`<article class="spk spk-book"><span class="spk-k">${sp.book.owned ? 'From your Book Nook' : 'Book pick'}</span><div class="spk-bookhead"><div class="spk-cover" aria-hidden="true"><b>${esc(sp.book.title)}</b><i>${esc(sp.book.author)}</i></div><div><h3>${esc(sp.book.title)}</h3><p class="spk-by">${esc(sp.book.author)}${sp.book.year ? `, ${esc(sp.book.year)}` : ''}</p></div></div><p>${esc(sp.book.blurb || sp.book.review)}</p>${sp.book.takeaway ? `<p class="spk-note">${esc(sp.book.takeaway)}</p>` : ''}</article>`);
+  if (sp.book) cards.push(`<article class="spk spk-book"><span class="spk-k">${sp.book.owned ? 'From your Book Nook' : 'Book pick'}</span><div class="spk-bookhead"><div class="spk-cover" aria-hidden="true"><b>${esc(sp.book.title)}</b><i>${esc(sp.book.author)}</i></div><div><h3>${esc(sp.book.title)}</h3><p class="spk-by">${esc(sp.book.author)}${sp.book.year ? `, ${esc(sp.book.year)}` : ''}</p></div></div><p>${esc(sp.book.blurb || sp.book.review)}</p>${sp.book.takeaway ? `<p class="spk-note">${esc(sp.book.takeaway)}</p>` : ''}${bookActions(sp.book)}</article>`);
   cards.forEach((c, i) => { cards[i] = c.replace(/^(<article class="[^"]+">)([\s\S]*)(<\/article>)$/, '$1<div class="spk-in">$2</div>$3'); });
   return `<section class="spark" aria-labelledby="sparkTitle">
     <div class="section-row"><h2 class="h2" id="sparkTitle">Start your day</h2>${hasAudio ? `<button class="mini" type="button" data-listen="spark" aria-label="Hear the morning spark">${playSvg}</button>` : ''}</div>
@@ -530,6 +578,7 @@ function openReader(s) {
   const w = s.word;
   const src = [...new Map((s.sources || []).map((x) => [x.name + (x.newsletter ? '*' : ''), x])).values()].map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}${x.newsletter ? ' (your email)' : ''}</a>`).join(', ');
   const updateSource = s.sources?.[s.update?.sourceIndex];
+  const earlier = s.update?.history || [s.update?.previous || { headline: s.update?.previousHeadline }];
   const lead = distinctContext(s.gist, s.headline, s.update?.change);
   $('#readerBody').innerHTML = `
     ${s.image ? `<div class="r-hero" style="--cat:${CAT_COLOR[s.cat]};background-image:${cssUrl(s.image)}" role="img" aria-label=""></div>` : ''}
@@ -537,7 +586,12 @@ function openReader(s) {
     <h1 class="r-title" id="readerTitle">${esc(s.headline)}</h1>
     ${inboxNames(s).length ? `<p class="r-inbox">From your newsletters: ${esc(inboxNames(s).join(', '))}</p>` : ''}
     <div class="r-meta"><span>${esc(srcName(s))}</span><span>${mins(((s.full || '').split(/\s+/).length / 230) * 60)} min read</span>${s.host ? `<span>Read on air by ${HOST[s.host]}</span>` : ''}</div>
-    ${s.update?.change ? `<section class="story-note"><strong>What changed since this morning</strong><p>${esc(s.update.change)}</p><small>Earlier: ${esc(s.update.previousHeadline)}</small>${updateSource?.url ? `<div><a href="${esc(updateSource.url)}" target="_blank" rel="noopener">${esc(updateSource.name)}</a></div>` : ''}</section>` : ''}
+    ${s.update?.change ? `<section class="story-note" aria-label="Story timeline"><ol class="story-timeline">
+      <li><strong>Latest update</strong><p>${esc(s.update.change)}</p>${updateSource?.url ? `<a href="${esc(updateSource.url)}" target="_blank" rel="noopener">${esc(updateSource.name)}</a>` : ''}</li>
+      ${earlier.map((previous) => `<li><strong>Earlier report${previous.publishedAt && trafficTime(previous.publishedAt) ? ` · ${esc(trafficTime(previous.publishedAt))} CT` : ''}</strong>
+        <p>${esc(previous.headline)}</p>${distinctContext(previous.gist, previous.headline) ? `<p>${esc(previous.gist)}</p>` : ''}
+        ${previous.source?.url ? `<a href="${esc(previous.source.url)}" target="_blank" rel="noopener">${esc(previous.source.name)}</a>` : ''}</li>`).join('')}
+    </ol></section>` : ''}
     ${lead ? `<p class="r-lead">${highlightWord(lead, w?.term)}</p>` : ''}
     <button class="btn btn-ghost r-lost" type="button" id="lostBtn" aria-expanded="false">Lost me? Say it simpler</button>
     <div class="r-simple" id="rSimple" hidden>${esc(s.simpler || s.gist)}</div>
@@ -981,7 +1035,22 @@ function renderRoute(t, label) {
   const road = t.via?.find((name) => /\b288\b/.test(name));
   const details = [t.at && trafficTime(t.at) ? `Checked ${trafficTime(t.at)}` : '',
     road, t.usesTolls ? 'Tolls' : '', t.arrive ? `Arrive ${t.arrive}` : ''].filter(Boolean);
-  const conditions = [trafficDelay(t), inc ? `${cap(inc.kind)}${inc.road ? ` on ${inc.road}` : ''}` : ''].filter(Boolean).join(' · ');
+  const conditions = [trafficDelay(t)].filter(Boolean).join(' · ');
+  const usual = compareTrafficWithTrips(t, store.get('commuteHistory', []), commuteBuffer());
+  const nearby = usual && (usual.low === usual.high ? usual.low : `${usual.low}–${usual.high}`);
+  const current = usual && commuteBuffer() ? `${usual.doorToDoor} min with parking and walking. ` : '';
+  const comparison = usual ? `${current}Your recent trips at this time: ${nearby} min door to door (${usual.count} trips).` : '';
+  const incidentDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const incidents = (t.incidents || []).map((item) => {
+    const end = Date.parse(item.estimatedEnd);
+    const location = [item.from, item.to].filter(Boolean).join(' to ');
+    const closure = /closure|hazard|crash|flooding|broken-down/.test(item.kind);
+    const clearance = closure ? (end > Date.now() ? `Estimated clear: ${incidentDate.format(end)} CT` : 'No current clearance time reported') : '';
+    const report = trafficTime(item.reportedAt);
+    return `<li><strong>${esc(cap(item.kind))}${item.road ? ` on ${esc(item.road)}` : ''}</strong>
+      ${location ? `<span>${esc(location)}</span>` : ''}${clearance ? `<span>${esc(clearance)}</span>` : ''}
+      <small>${esc(item.detailSource || 'Route traffic data')}${report ? ` · Reported ${esc(report)}` : ''}</small></li>`;
+  });
   $('#driveRoute').className = `route route-${level}`;
   $('#driveRoute').innerHTML = `
     <div class="route-track" aria-hidden="true">
@@ -991,7 +1060,9 @@ function renderRoute(t, label) {
     </div>
     <div class="route-labels"><span>${t.home ? 'Main St' : 'Home'}</span><strong>${esc(t.minutes)} min</strong><span>${t.home ? 'Home' : 'Main St'}</span></div>
     <p class="route-note"><b>${esc(label)}</b>${conditions ? `<strong>${esc(conditions)}</strong>` : ''}</p>
-    ${details.length ? `<ul class="route-details">${details.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}`;
+    ${details.length ? `<ul class="route-details">${details.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}
+    ${comparison ? `<p class="route-comparison">${esc(comparison)}</p>` : ''}
+    ${incidents.length ? `<ul class="route-incidents">${incidents.join('')}</ul><a class="route-source" href="https://traffic.houstontranstar.org/roadclosures/" target="_blank" rel="noopener">Houston TranStar incident list</a>` : ''}`;
   $('#driveRoute').hidden = false;
 }
 
@@ -1025,6 +1096,7 @@ function renderTraffic() {
     car.hidden = false;
     el.hidden = true;
     renderRoute(trip, 'Live');
+    if (compareTrafficWithTrips(trip, store.get('commuteHistory', []), commuteBuffer())) typical.hidden = true;
     return;
   }
   const unavailable = Boolean(dir && active);
@@ -1038,6 +1110,7 @@ function renderTraffic() {
     new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
   const forecast = `Forecast for ${trafficTime(saved?.departAt) || (saved?.home ? briefing.drive.leave || 'the drive home' : '6:30 AM')}`;
   renderRoute(!briefing?.weekend && sameDay && matchingEdition ? saved : null, savedCheck ? 'Earlier traffic check' : forecast);
+  if (!$('#driveRoute').hidden && compareTrafficWithTrips(saved, store.get('commuteHistory', []), commuteBuffer())) typical.hidden = true;
 }
 
 async function loadTraffic() {

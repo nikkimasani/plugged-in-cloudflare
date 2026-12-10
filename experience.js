@@ -53,3 +53,12 @@ export function typicalCommute(records, direction, now = Date.now()) {
   const high = comparable[Math.ceil((comparable.length - 1) * 0.8)];
   return { low, high, count: comparable.length };
 }
+
+export function compareTrafficWithTrips(trip, records, buffer) {
+  if (!trip || !Number.isFinite(trip.minutes)) return null;
+  const time = Date.parse(trip.mode === 'forecast' ? trip.departAt : trip.at);
+  if (!Number.isFinite(time)) return null;
+  const typical = typicalCommute(records, trip.home ? 'home' : 'work', time);
+  if (!typical) return null;
+  return { ...typical, doorToDoor: trip.minutes + Math.max(0, Number(buffer) || 0) };
+}
