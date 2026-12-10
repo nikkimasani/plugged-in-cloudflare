@@ -1,6 +1,13 @@
 const FAVORITE = /\b(?:Texans|Rockets|Longhorns|Houston Rockets|Texas Longhorns|Houston Texans)\b/i;
 const MATCHUP = /\b(?:nfl|nba|mlb|nhl|wnba|mls|ncaa|scoreboard|halftime|playoffs?|kickoff|touchdowns?|game[- ]winning)\b/i;
 
+export function distinctContext(text, ...earlier) {
+  const normalize = (value) => String(value || '').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') || '';
+  const context = typeof text === 'string' ? text.trim() : '';
+  const phrase = normalize(context);
+  return phrase && !earlier.some((value) => ` ${normalize(value)} `.includes(` ${phrase} `)) ? context : '';
+}
+
 export function sportsSpoiler(item) {
   const text = [item.headline, item.title, item.gist, item.script].join(' ');
   return item.cat === 'sports' || FAVORITE.test(text) || MATCHUP.test(text);

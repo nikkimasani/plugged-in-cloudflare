@@ -1,4 +1,4 @@
-import { arrivalRecord, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
+import { arrivalRecord, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
 
 // Plugged In 2.0 — Nikki's morning news show + live feed.
 const $ = (s, el = document) => el.querySelector(s);
@@ -17,6 +17,7 @@ const COUNTS = [[10, '10 stories, about 20 min'], [14, '14 stories, about 25 min
 const spoilersHidden = () => store.get('hideScores', false);
 const visibleStories = (stories = []) => spoilersHidden() ? stories.filter((s) => !sportsSpoiler(s)) : stories;
 const HOST = { maya: 'Maya', theo: 'Theo' };
+const storyCardContext = (story) => distinctContext(story.update?.change || story.gist, story.headline);
 
 let briefing = null;
 let queue = [];
@@ -273,7 +274,7 @@ function renderToday(data) {
       <div class="feat-body">
         ${i === 0 ? '<span class="feat-kicker">Top story</span>' : ''}
         <h2>${esc(s.headline)}</h2>
-        <p>${esc(s.gist)}</p>
+        ${storyCardContext(s) ? `<p>${esc(storyCardContext(s))}</p>` : ''}
         <div class="feat-foot">
           ${host ? `<span class="host-chip host-${s.host}" title="Read by ${host}"><i>${host[0]}</i>${host}</span>` : ''}
           <span class="feat-stat">${readMin} min read</span>
@@ -348,7 +349,7 @@ function rowHTML(s, { removable = false } = {}) {
       <div class="row-text">
         <div class="row-tags"><span class="row-cat">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>${inboxChip(s)}${s.late ? '<span class="new">Just in</span>' : ''}${s.update ? '<span class="new">Update</span>' : ''}</div>
         <h3>${esc(s.headline)}</h3>
-        <p>${esc(s.gist)}</p>
+        ${storyCardContext(s) ? `<p>${esc(storyCardContext(s))}</p>` : ''}
       </div>
       ${s.image ? `<div class="row-thumb" style="background-image:${cssUrl(s.image)}"></div>` : ''}
     </div>
@@ -528,14 +529,16 @@ function openReader(s) {
   bump(s.cat, 1);
   const w = s.word;
   const src = [...new Map((s.sources || []).map((x) => [x.name + (x.newsletter ? '*' : ''), x])).values()].map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}${x.newsletter ? ' (your email)' : ''}</a>`).join(', ');
+  const updateSource = s.sources?.[s.update?.sourceIndex];
+  const lead = distinctContext(s.gist, s.headline, s.update?.change);
   $('#readerBody').innerHTML = `
     ${s.image ? `<div class="r-hero" style="--cat:${CAT_COLOR[s.cat]};background-image:${cssUrl(s.image)}" role="img" aria-label=""></div>` : ''}
     <div class="r-cat" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}"><span class="pill">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span></div>
     <h1 class="r-title" id="readerTitle">${esc(s.headline)}</h1>
     ${inboxNames(s).length ? `<p class="r-inbox">From your newsletters: ${esc(inboxNames(s).join(', '))}</p>` : ''}
     <div class="r-meta"><span>${esc(srcName(s))}</span><span>${mins(((s.full || '').split(/\s+/).length / 230) * 60)} min read</span>${s.host ? `<span>Read on air by ${HOST[s.host]}</span>` : ''}</div>
-    <p class="r-lead">${highlightWord(s.gist, w?.term)}</p>
-    ${s.update ? `<section class="story-note"><strong>What changed since this morning</strong><p>${esc(s.update.change)}</p><small>Earlier: ${esc(s.update.previousHeadline)}</small></section>` : ''}
+    ${s.update?.change ? `<section class="story-note"><strong>What changed since this morning</strong><p>${esc(s.update.change)}</p><small>Earlier: ${esc(s.update.previousHeadline)}</small>${updateSource?.url ? `<div><a href="${esc(updateSource.url)}" target="_blank" rel="noopener">${esc(updateSource.name)}</a></div>` : ''}</section>` : ''}
+    ${lead ? `<p class="r-lead">${highlightWord(lead, w?.term)}</p>` : ''}
     <button class="btn btn-ghost r-lost" type="button" id="lostBtn" aria-expanded="false">Lost me? Say it simpler</button>
     <div class="r-simple" id="rSimple" hidden>${esc(s.simpler || s.gist)}</div>
     ${s.summary?.length ? `<section class="r-sum" aria-labelledby="sumTitle"><h2 id="sumTitle">The rundown</h2><ul>${s.summary.map((x) => `<li>${highlightWord(x, w?.term)}</li>`).join('')}</ul></section>` : ''}
@@ -628,7 +631,7 @@ function renderSkim() {
   $('#skimBg').style.backgroundImage = cssUrl(s.image);
   $('#skimCard').style.setProperty('--cat', CAT_COLOR[s.cat] || 'var(--accent)');
   $('#skimCard').innerHTML = `<span class="pill">${esc(s.catLabel || CAT_LABEL[s.cat] || '')}</span>
-    <h2>${esc(s.headline)}</h2><p>${highlightWord(s.gist, s.word?.term)}</p>
+    <h2>${esc(s.headline)}</h2>${storyCardContext(s) ? `<p>${highlightWord(storyCardContext(s), s.word?.term)}</p>` : ''}
     <div class="skim-actions"><button class="primary" type="button" data-skim-more>Read the story</button>${s.audio?.url || briefing?.full?.url ? '<button type="button" data-skim-play>Listen</button>' : ''}</div>`;
   $('[data-skim-play]')?.addEventListener('click', () => listenTo(s.id));
   $('[data-skim-more]')?.addEventListener('click', () => { closeSkim(); openReader(s); });
@@ -1377,18 +1380,20 @@ function renderLive() {
   $('#liveSince').textContent = lastSeen ? `${fresh} new since you last looked` : `Updated ${ago(live.builtAt)}`;
   $('#liveChips').innerHTML = CATS.map(([id, label]) => `<button class="chip ${liveFilter === id ? 'is-on' : ''}" data-cat="${id}" type="button">${label}</button>`).join('');
   $$('#liveChips .chip').forEach((c) => c.addEventListener('click', () => { liveFilter = c.dataset.cat; renderLive(); }));
-  $('#liveList').innerHTML = items.map((it, i) => `<article class="row ${it.image ? '' : 'noimg'}" style="--cat:${CAT_COLOR[it.cat] || 'var(--accent)'}" data-href="${esc(it.link)}" tabindex="0">
+  $('#liveList').innerHTML = items.map((it, i) => {
+    const gist = distinctContext(it.gist, it.title);
+    return `<article class="row ${it.image ? '' : 'noimg'}" style="--cat:${CAT_COLOR[it.cat] || 'var(--accent)'}" data-href="${esc(it.link)}" tabindex="0">
       <div class="row-top">
         <div class="row-text">
           <div class="row-tags"><span class="row-cat">${esc(CAT_LABEL[it.cat] || '')}</span>${lastSeen && Date.parse(it.published) > lastSeen ? '<span class="new">New</span>' : ''}</div>
           <h3>${esc(it.title)}</h3>
-          ${it.gist ? `<p>${esc(it.gist)}</p>` : ''}
+          ${gist ? `<p>${esc(gist)}</p>` : ''}
         </div>
         ${it.image ? `<div class="row-thumb" style="background-image:${cssUrl(it.image)}"></div>` : ''}
       </div>
       <div class="row-meta"><span class="row-src">${esc(it.outlet)}</span><span class="row-dur">${esc(timeOf(it.published))}</span>
         <span class="row-actions"><button class="mini" data-speak="${i}" type="button" aria-label="Listen">${playSvg}</button></span></div>
-    </article>`).join('') || '<p class="hint">Nothing new in this section yet.</p>';
+    </article>`; }).join('') || '<p class="hint">Nothing new in this section yet.</p>';
   $$('#liveList [data-href]').forEach((el) => el.addEventListener('click', (e) => { if (!e.target.closest('button')) { const it = items.find((x) => x.link === el.dataset.href); if (it) bump(it.cat, 0.5); window.open(el.dataset.href, '_blank', 'noopener'); } }));
   $$('[data-speak]').forEach((btn) => btn.addEventListener('click', (e) => { e.stopPropagation(); speakItem(items[+btn.dataset.speak], btn); }));
   clearTimeout(renderLive._seen);
@@ -1397,7 +1402,7 @@ function renderLive() {
 async function speakItem(it, btn) {
   btn.classList.add('busy');
   try {
-    const d = await api('/api/speak', { method: 'POST', json: { text: `${it.title}. ${it.gist || ''}` } });
+    const d = await api('/api/speak', { method: 'POST', json: { text: `${it.title}. ${distinctContext(it.gist, it.title)}` } });
     if (d.locked) return;
     if (!d.ok) throw new Error(d.error);
     queueKind = 'single'; fullMode = false;
