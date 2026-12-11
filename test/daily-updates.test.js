@@ -28,6 +28,14 @@ test('live feed gives non-sports beats room while keeping a verified major story
   assert.equal(new Set(result).size, result.length);
 });
 
+test('live excerpts use publisher sentences and skip repeated headlines and boilerplate', async () => {
+  const { publisherExcerpt } = await import('../lib/handlers/live.js');
+  const title = 'City opens new bridge';
+  const sourceLine = 'The bridge will carry four lanes of traffic across the river.';
+  assert.equal(publisherExcerpt(title, `${title}. Read more about this project. ${sourceLine}`), sourceLine);
+  assert.equal(publisherExcerpt(title, `${title}. Subscribe to get the rest of this story.`), '');
+});
+
 test('commute card compares a forecast against actual same-direction departures at that time', () => {
   const makeTrip = (startedAt, actual, direction = 'home') => ({ startedAt: Date.parse(startedAt), actual, direction });
   const trips = [

@@ -15,7 +15,7 @@ Both are listed as cards in Nikki's Toolbox.
 
 - **Morning show**, built at 2:15 AM Houston time (3:15 AM during daylight saving time), with a watchdog at 3:40 AM (4:40 AM). Stories that break by 4:45 AM (5:45 AM in daylight saving time) are added at the end. 10, 14, 18 or 22 stories, set in Settings; 18 stories run about 30 minutes, which fits the 30–45 minute drive.
 - **Show format**: original theme music and chimes; two hosts, Maya (warm lead) and Theo (dry co-host), trading stories with handoffs; a cold open that says Nikki's name once; a **drive segment** (weather at 6:30 AM at her destination downtown from Open-Meteo, plus how the afternoon looks, National Weather Service alerts for Harris County, and an overnight road closure if one is clearly current); a Lightning Round of quick hits; and a level-up word game to sign off. Stories are narrated in full, with no spoken recap.
-- **Voices**: Fish Audio S3 Pro through Vercel AI Gateway. Laura voices Maya and Adrian voices Theo. If Fish fails, the show falls back to OpenAI voices so it still gets built.
+- **Voices**: Fish Audio S3 Pro through Vercel AI Gateway. Laura voices Maya and Adrian voices Theo. Automatic audio uses the free endpoint. Written briefings are available if speech synthesis fails.
 - **Grouped by section**: stories play in blocks (top news, Houston, politics, money, tech, pop culture, sports), and the first story of each block opens with a short spoken transition. The sign-off is told the real next show day (tomorrow, or Monday when weekend shows are off).
 - **Commute** (weekdays): the overnight show uses a TomTom forecast for a 6:30 AM Houston departure. The departure job checks live traffic at 6:15, 6:20, 6:25 and 6:30 local time, updates the private drive audio once per morning, and sends a traffic alert when warranted. The Drive card and Car Mode label the time and source of their estimates. Home and work addresses use the private `COMMUTE_FROM` and `COMMUTE_TO` variables. Set `COMMUTE_AVOID_TOLLS=true` when the usual trip avoids toll lanes. Without TomTom, the show reports weather and traffic availability.
 - **Morning alerts for the drive**: `/api/morning` runs every 20 minutes early each morning. Harris County weather warnings (flood, tornado, severe storm, freeze…) push once each. Between 5:30 and 6:20 AM on weekdays, a drive 8+ minutes slower than usual, or a serious incident on the route, pushes once with how much earlier to leave.
@@ -47,7 +47,7 @@ Both are listed as cards in Nikki's Toolbox.
 - **Saved**: bookmark any story to read later; it stays after the day's show changes.
 - **Skim**: stories as swipeable full-screen cards.
 - **Level-up words**: one per story, highlighted in context, collected in the Words tab. **Spaced practice**: a right answer brings a word back after 1, 3, 7, 14, then 30 days; a miss brings it back in 10 minutes. Due words come first, and each word shows its strength.
-- **Live feed**: an all-day feed, refreshed at most every 15 minutes, with photos, "since you last checked", and listen-to-any-item in Maya's voice.
+- **Live feed**: an all-day feed, refreshed at most every 15 minutes, with publisher excerpts, photos, "since you last checked", and listen-to-any-item in Maya's voice.
 - **Gmail newsletters**: a Google Apps Script in Nikki's own account (`tools/gmail-newsletters.gs`) sends Morning Brew, The Rundown AI, The AI Report, Lenny's Newsletter, Tech Scoop, theSkimm, The New York Times (The Morning, Today's Headlines, breaking news), The Daily Brief, Your Plot Digest, EMS Now News, The Athletic, Fan Recap (Texans and Rockets), The Scene, 1440 Daily Digest, The Tech Buzz, Bay Area Times and The Substack Post to the app at 1 AM and 2 PM. The Daily Joke Drop's joke opens the show instead of becoming a story. Each email is split into its separate stories (one AI call per three emails, cached per email in `newsletters/split-DATE.json`, run in the background as emails arrive), and the story picker always sees every newsletter story, so about half of each show comes from them; those stories are tagged "From your inbox". Those replace the same outlets' public feeds; the public feeds stay as a backup.
 - **Morning alerts**: web push to the installed app, only when something is wrong: the build failed, used backup voices, or the 3:40 AM watchdog found no show (it then rebuilds it).
 - **Passcode**: changing settings, rebuilding, push setup and forced live refreshes need the passcode, entered once per phone. Live-item audio is open, capped at 40 new clips a day for phones without the passcode. Reading the show and the live feed stays open.
@@ -73,7 +73,7 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `lib/sources.js` | Every feed, by section. Newsletters (Morning Brew, The Rundown AI, Lenny's Newsletter, Tech Scoop) use their public web feeds; Houston Chronicle comes through Google News |
 | `lib/feeds.js` | RSS/Atom fetch and parse, dedupe, article text extraction, story photos (feed images, then the article's share image) |
 | `lib/briefing.js` | Plan → write → voice → join pipeline, plus the morning top-up |
-| `lib/ai.js` | Vercel AI Gateway: `google/gemini-2.5-flash` for writing; Fish Audio S3 Pro voices (free endpoint, then the regular endpoint, then OpenAI TTS); per-model pacing and retries |
+| `lib/ai.js` | Vercel AI Gateway: `google/gemini-2.5-flash` for writing; Fish Audio S3 Pro voices (free endpoint for automatic audio); per-model pacing and retries |
 | `lib/drive.js` | Houston weather (Open-Meteo), NWS alerts and road headlines for the drive segment |
 | `lib/inbox.js` | Stores newsletters from Gmail and turns them into feed items |
 | `lib/notify.js` | Web push to subscribed phones |
@@ -148,7 +148,7 @@ On the phone: open https://plugged-in-six.vercel.app in Safari, Add to Home Scre
 
 ## Cost
 
-Fish Audio S3 Pro, Gemini 2.5 Flash writing and Gemini 2.5 Pro for the mystery, morning spark and standards pass come to roughly 15 to 30 cents a day on the AI Gateway (pay-as-you-go credit). Show audio older than 7 days, live-feed clips older than 3 days, stored newsletters older than 7 days and voice auditions are deleted after each build. Rebuilds from the app are limited to one every 45 minutes.
+The daily briefing uses the AI Gateway for writing and editorial review. Live and Trending refreshes use source text and feed metadata. Automatic speech uses only the free Fish Audio endpoint. Show audio older than 7 days, live-feed clips older than 3 days, stored newsletters older than 7 days and voice auditions are deleted after each build. Rebuilds from the app are limited to one every 45 minutes.
 
 ## Deploying
 
