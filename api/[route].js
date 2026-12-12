@@ -21,6 +21,7 @@ const routes = {
   factcheck: () => import('../lib/handlers/factcheck.js'),
   ticker: () => import('../lib/handlers/ticker.js'),
   weather: () => import('../lib/handlers/weather.js'),
+  'story-feedback': () => import('../lib/handlers/story-feedback.js'),
   morning: () => import('../lib/handlers/morning.js'),
   evening: () => import('../lib/handlers/evening.js'),
 };

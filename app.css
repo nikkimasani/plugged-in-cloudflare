@@ -622,3 +622,19 @@ body.car-on{overflow:hidden}
 .next-games { margin: .75rem 0; }
 .next-games ul { padding-left: 1.2rem; }
 .story-note { margin: 1rem 0; padding: .65rem .8rem; border-left: 3px solid var(--accent); }
+
+/* Show health banner */
+.health-banner{margin:4px 16px 10px;padding:10px 14px;border-radius:14px;background:#FFF4D6;color:#5A4300;font-size:14px;line-height:1.4}
+.health-banner.is-fixing::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#D99A00;animation:pulse 1.4s ease-in-out infinite;vertical-align:1px}
+@media (prefers-color-scheme: dark){.health-banner{background:#2E2408;color:#F5DE9C}}
+/* Longhorns game day */
+.gameday{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:calc(100% - 32px);margin:2px 16px 12px;padding:10px 14px;border:0;border-radius:14px;background:#BF5700;color:#fff;text-align:left;font:inherit}
+.gameday b{font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:7px}
+.gameday span{font-size:13.5px;opacity:.92}
+.gameday .live-dot{width:8px;height:8px;border-radius:50%;background:#fff;animation:pulse 1.4s ease-in-out infinite}
+.tk-game.fav{background:rgba(191,87,0,.14);border-radius:8px;padding:0 6px}
+/* Story votes */
+.vote svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;vertical-align:-3px;margin-right:6px}
+.vote.is-on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+@media (prefers-reduced-motion: reduce){.health-banner.is-fixing::before,.gameday .live-dot{animation:none}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}

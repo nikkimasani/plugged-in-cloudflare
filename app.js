@@ -200,8 +200,19 @@ async function loadBriefing() {
     loadBriefing();
   }));
   renderToday({ ...data, waitingForEvening: requested === 'pm' });
+  renderHealth(data, requested);
   if (data?.building) buildingRetry = setTimeout(loadBriefing, 30_000);
+  else if (data?.health && Object.values(data.health).some((h) => h?.retrying)) buildingRetry = setTimeout(loadBriefing, 120_000);
   return briefing;
+}
+// A plain note when the watchdog found something missing from today's show.
+function renderHealth(data, requested) {
+  const el = $('#healthBanner'); if (!el) return;
+  const ed = briefing?.edition === 'pm' || (requested === 'pm' && !briefing) ? 'pm' : 'am';
+  const h = data?.health?.[ed];
+  const today = !briefing || briefing.date === currentHoustonDate();
+  el.hidden = !h || h.ok || !h.text || !today || data?.offline;
+  if (!el.hidden) { el.textContent = h.text; el.classList.toggle('is-fixing', Boolean(h.retrying)); }
 }
 const recheckShow = () => {
   if (document.hidden || !shownFor || Date.now() - briefingCheck < 20_000) return;
@@ -602,7 +613,8 @@ function openReader(s) {
     <p class="r-sources">Sources: ${src}</p>
     <div class="drive-actions story-feedback">
       <button class="btn btn-ghost" id="alreadyHeard" type="button">Already heard it</button>
-      <button class="btn btn-ghost" id="moreLikeThis" type="button">More like this</button>
+      <button class="btn btn-ghost vote" id="moreLikeThis" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.6 10H19a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.8 20H7"/></svg>More like this</button>
+      <button class="btn btn-ghost vote" id="lessLikeThis" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 13V4H4v9zM7 13l4 7c1.5 0 2.5-1 2.2-2.6L12.6 14H19a2 2 0 0 0 2-2.3l-1.2-6A2 2 0 0 0 17.8 4H7"/></svg>Less like this</button>
       <button class="btn btn-ghost" id="checkStory" type="button">Check this fact</button>
     </div>
     <div id="storyReview" aria-live="polite"></div>`;
@@ -619,22 +631,31 @@ function bindStoryFeedback(story) {
   const key = `feedback.${date}.${story.id}`;
   let state = store.get(key, {});
   const patch = (data) => { state = { ...state, ...data }; store.set(key, state); };
-  const heard = $('#alreadyHeard'), more = $('#moreLikeThis'), check = $('#checkStory');
+  const heard = $('#alreadyHeard'), more = $('#moreLikeThis'), less = $('#lessLikeThis'), check = $('#checkStory');
   heard.disabled = Boolean(state.heard);
-  more.disabled = Boolean(state.more);
+  const showVote = () => {
+    more.setAttribute('aria-pressed', String(state.vote === 1)); less.setAttribute('aria-pressed', String(state.vote === -1));
+    more.classList.toggle('is-on', state.vote === 1); less.classList.toggle('is-on', state.vote === -1);
+  };
+  showVote();
+  const vote = async (v) => {
+    const next = state.vote === v ? 0 : v;
+    const before = state.vote || 0;
+    patch({ vote: next, more: next === 1 });
+    showVote();
+    if (next !== before) { bump(story.cat, (next - before) * 3); syncInterests(true); }
+    const r = await api('/api/story-feedback', { method: 'POST', json: { id: story.id, vote: next, headline: story.headline, cat: story.cat, gist: story.gist } }).catch(() => null);
+    if (r?.ok) toast(next === 1 ? 'Got it. More stories like this' : next === -1 ? 'Got it. Fewer stories like this' : 'Vote cleared');
+    else if (!r?.locked) toast('Couldn’t save that right now');
+  };
   heard.onclick = () => {
     patch({ heard: true });
     heard.disabled = true;
     if (date === bkey()) markHeard(story.id);
     toast('Marked as heard');
   };
-  more.onclick = () => {
-    patch({ more: true });
-    more.disabled = true;
-    bump(story.cat, 6);
-    syncInterests(true);
-    toast('Added to your story preferences');
-  };
+  more.onclick = () => vote(1);
+  less.onclick = () => vote(-1);
   const panel = $('#storyReview');
   const showCorrection = (review, applied) => {
     panel.innerHTML = `<section class="story-note"><strong>${applied ? 'Saved correction' : 'Suggested correction'}</strong>
@@ -904,14 +925,37 @@ if ('mediaSession' in navigator) {
 function gameChip(g) {
   const [a, h] = g.teams;
   const t = (x) => `<span class="tk-team ${x.hou ? 'hou' : ''} ${g.state === 'post' && x.winner ? 'won' : ''}">${x.rank ? `<sup>${x.rank}</sup>` : ''}${esc(x.abbr || x.name)}${g.state !== 'pre' ? ` <b>${esc(x.score ?? '')}</b>` : ''}</span>`;
-  return `<span class="tk-game ${g.state === 'in' ? 'is-live' : ''}"><em class="tk-league">${esc(g.league)}</em>${t(a)}${t(h)}<span class="tk-status">${esc(g.state === 'pre' ? new Date(g.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) : g.detail)}</span></span>`;
+  return `<span class="tk-game ${g.state === 'in' ? 'is-live' : ''} ${isUT(g) ? 'fav' : ''}"><em class="tk-league">${esc(g.league)}</em>${t(a)}${t(h)}<span class="tk-status">${esc(g.state === 'pre' ? new Date(g.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) : g.detail)}</span></span>`;
 }
+const isUT = (g) => g.teams?.some((t) => /^Texas Longhorns/.test(t.full || ''));
+// Longhorns game day: a chip on Today with the kickoff time, live score or final.
+function renderGameDay(games) {
+  const el = $('#gameDay'); if (!el) return;
+  const day = currentHoustonDate();
+  const dayOf = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const g = games.filter(isUT).find((x) => x.state === 'in') || games.filter(isUT).find((x) => dayOf(x.date) === day);
+  if (!g) { el.hidden = true; return; }
+  const ut = g.teams.find((t) => /^Texas Longhorns/.test(t.full || '')); const opp = g.teams.find((t) => t !== ut);
+  const vs = `${ut.home ? 'vs' : 'at'} ${opp?.name || opp?.full || ''}`;
+  const sport = g.league === 'CFB' ? '' : g.league === 'NCAAW' ? ' (women’s hoops)' : ' (hoops)';
+  const hide = spoilersHidden();
+  el.innerHTML = g.state === 'pre'
+    ? `<b>Longhorns game day${sport}</b><span>${esc(vs)} at ${esc(new Date(g.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }))}</span>`
+    : hide ? `<b>Longhorns ${g.state === 'in' ? 'playing now' : 'played today'}${sport}</b><span>${esc(vs)} · score hidden</span>`
+    : g.state === 'in' ? `<b><i class="live-dot"></i>Longhorns live${sport}</b><span>TEX ${esc(ut.score)}, ${esc(opp?.abbr || '')} ${esc(opp?.score)} · ${esc(g.detail)}</span>`
+    : `<b>Longhorns final${sport}</b><span>${ut.winner ? 'Won' : 'Lost'} ${esc(ut.score)}–${esc(opp?.score)} ${esc(vs)}</span>`;
+  el.classList.toggle('is-live', g.state === 'in');
+  el.hidden = false;
+}
+$('#gameDay')?.addEventListener('click', () => $('#ticker')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
 async function loadTicker() {
   try {
     const d = await (await fetch('/api/ticker', { cache: 'no-store' })).json();
     if (!d.ok) return;
     const hide = spoilersHidden();
-    const games = hide ? d.games.filter((g) => g.state === 'pre') : d.games;
+    const all = [...d.games].sort((a, b) => Number(isUT(b)) - Number(isUT(a)));
+    renderGameDay(all);
+    const games = hide ? all.filter((g) => g.state === 'pre') : all;
     const headlines = visibleStories(d.headlines);
     const upcoming = d.upcoming || [];
     $('#nextGames').hidden = !upcoming.length;
