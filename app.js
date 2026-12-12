@@ -1878,7 +1878,12 @@ async function renderAlerts() {
   const sub = await pushSub();
   btn.hidden = false; btn.textContent = sub ? 'Turn off alerts' : 'Turn on alerts';
   $('#alertsTest').hidden = !sub;
-  msg.textContent = sub ? 'On. You’ll get a notification only if the show fails, uses backup voices, or had to be rebuilt.' : 'Off.';
+  msg.textContent = sub ? 'On. You’ll get a notification when each show is ready, and if something’s wrong with it.' : 'Off. Turn these on to hear when your show is ready.';
+  // If the server lost this phone, quietly sign it back up.
+  if (sub && store.get('key', '')) {
+    const info = await fetch('/api/push', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+    if (info?.ok && info.devices === 0) api('/api/push', { method: 'POST', json: { subscription: sub.toJSON() }, quiet: true }).catch(() => {});
+  }
 }
 $('#alertsBtn').addEventListener('click', async () => {
   const sub = await pushSub();
