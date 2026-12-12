@@ -1416,7 +1416,7 @@ function renderNowWeather() {
   const wetNow = /rain|shower|drizzle|storm/.test(w.now.sky);
   if (beforeDrive && !wetNow) return;
   const wet = (w.next || []).filter((p) => p.rain >= 40);
-  const until = wetNow ? (w.next || []).find((p) => p.rain < 30 && !/rain|shower|storm/.test(p.sky)) : null;
+  const until = wetNow ? (w.next || []).find((p) => p.rain < 25) : null;
   const ahead = wetNow
     ? (until ? `Drying out around ${hr12(until.hour)}` : 'Rain likely to stick around')
     : wet.length ? `Rain likely around ${hr12(wet[0].hour)} (${wet[0].rain}%)` : 'No rain expected the rest of the day';
