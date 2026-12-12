@@ -1397,10 +1397,44 @@ function renderDriveCard({ resetMeta = false } = {}) {
     $('#driveTemp').textContent = `${wx.drive.temp}°`;
     $('#driveWx').textContent = briefing.edition === 'pm' ? `${cap(wx.drive.sky)} at ${d.leave || 'drive time'}${wx.evening ? `, ${wx.evening.temp}° later tonight` : ''}, ${wx.rainChance}% chance of rain today` : `${cap(wx.drive.sky)} at 6:30, high ${wx.high}°, ${wx.rainChance}% chance of rain`;
   } else { $('#driveWxIcon').innerHTML = wxIcon(''); $('#driveTemp').textContent = ''; $('#driveWx').textContent = d?.line || ''; }
+  renderNowWeather();
   renderTraffic();
   $('#driveAlert').textContent = d?.alerts?.length ? d.alerts.map((a) => a.event).join(', ') : '';
   $('#driveAlert').hidden = !d?.alerts?.length;
 }
+
+/* ---------------- live weather ---------------- */
+// Live conditions (National Weather Service) replace the overnight forecast on the
+// card once the morning drive has passed, on weekends, and whenever it's raining now.
+let nowWx = store.get('nowWx', null);
+const hr12 = (h) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+function renderNowWeather() {
+  const w = nowWx;
+  if (!w?.now || Date.now() - (w.fetchedAt || 0) > 3 * 3600e3) return;
+  const h = new Date().getHours(), m = new Date().getMinutes();
+  const beforeDrive = !briefing?.weekend && briefing?.edition !== 'pm' && (h < 6 || (h === 6 && m < 40));
+  const wetNow = /rain|shower|drizzle|storm/.test(w.now.sky);
+  if (beforeDrive && !wetNow) return;
+  const wet = (w.next || []).filter((p) => p.rain >= 40);
+  const until = wetNow ? (w.next || []).find((p) => p.rain < 30 && !/rain|shower|storm/.test(p.sky)) : null;
+  const ahead = wetNow
+    ? (until ? `Drying out around ${hr12(until.hour)}` : 'Rain likely to stick around')
+    : wet.length ? `Rain likely around ${hr12(wet[0].hour)} (${wet[0].rain}%)` : 'No rain expected the rest of the day';
+  $('#driveCond').hidden = false;
+  $('#driveWxIcon').innerHTML = wxIcon(w.now.sky);
+  $('#driveTemp').textContent = w.now.temp != null ? `${w.now.temp}°` : '';
+  $('#driveWx').textContent = `Now: ${w.now.sky || 'conditions unavailable'}${w.high != null ? `, high ${w.high}°` : ''}. ${ahead}.`;
+}
+async function loadNowWeather() {
+  if (nowWx && Date.now() - (nowWx.fetchedAt || 0) < 10 * 60e3) { renderNowWeather(); return; }
+  try {
+    const r = await fetch('/api/weather'); const d = await r.json();
+    if (d.ok) { nowWx = { ...d, fetchedAt: Date.now() }; store.set('nowWx', nowWx); renderNowWeather(); }
+  } catch {}
+}
+loadNowWeather();
+setInterval(loadNowWeather, 10 * 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNowWeather(); });
 
 /* ---------------- offline audio ---------------- */
 async function cacheAudio(manual = false) {

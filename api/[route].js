@@ -20,6 +20,7 @@ const routes = {
   commute: () => import('../lib/handlers/commute.js'),
   factcheck: () => import('../lib/handlers/factcheck.js'),
   ticker: () => import('../lib/handlers/ticker.js'),
+  weather: () => import('../lib/handlers/weather.js'),
   morning: () => import('../lib/handlers/morning.js'),
   evening: () => import('../lib/handlers/evening.js'),
 };
