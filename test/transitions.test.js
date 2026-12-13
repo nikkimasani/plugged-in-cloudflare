@@ -17,12 +17,15 @@ test('bridges follow the actual next voiced story and stop at the scoreboard', (
   assert.equal(transitionAt([first, second], 0, 0), null);
 });
 
-test('same-host, serious, legacy, and late-edition boundaries get clean breaks', () => {
+test('every boundary gets a co-host moment except across the late block; serious ones are flagged', () => {
   const first = story('first', 'maya');
   const second = story('second', 'theo');
-  for (const change of [{ host: 'maya' }, { tone: undefined }, { tone: 'serious' }, { late: true }, { script: 'A player was injured in a crash.' }]) {
-    assert.deepEqual(transitionsFor([first, { ...second, ...change }]), []);
-  }
+  assert.equal(transitionsFor([first, { ...second, late: true }]).length, 0);
+  assert.equal(transitionsFor([first, { ...second, host: 'maya' }]).length, 1);
+  const [serious] = transitionsFor([{ ...first, tone: 'serious' }, second]);
+  assert.equal(serious.serious, true);
+  assert.equal(transitionsFor([first, second])[0].serious, false);
   assert.equal(transitionScript("Speaking of that, what's next?"), '');
   assert.equal(transitionScript('The schedule looks a little different for the Texans.'), 'The schedule looks a little different for the Texans.');
+  assert.equal(transitionScript(Array(42).fill('word').join(' ')), '');
 });
