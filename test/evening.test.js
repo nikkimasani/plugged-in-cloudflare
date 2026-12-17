@@ -42,10 +42,10 @@ test('drive-home build starts early, late traffic can alert, and the recorded up
     incidents: [],
   }));
   const notify = t.mock.fn(async () => ({ sent: 1 }));
-  mock.module('../lib/briefing.js', { exports: { buildEvening, refreshEveningDrive } });
+  mock.module('../lib/briefing.js', { exports: { buildEvening, refreshEveningDrive, repairEveningClips: async () => ({}), reviewShow: async () => ({}) } });
   mock.module('../lib/commute.js', { exports: { commute, commuteReady: () => true } });
   mock.module('../lib/notify.js', { exports: { notify } });
-  mock.module('../lib/handlers/build.js', { exports: { PREF_DEFAULTS: {} } });
+  mock.module('../lib/handlers/build.js', { exports: { PREF_DEFAULTS: {}, runBuild: async () => ({}) } });
   mock.module('../lib/store.js', { exports: {
     loadJSON: async (key) => storage.get(key),
     saveJSON: async (key, value) => storage.set(key, value),

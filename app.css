@@ -638,3 +638,9 @@ body.car-on{overflow:hidden}
 .vote.is-on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
 @media (prefers-reduced-motion: reduce){.health-banner.is-fixing::before,.gameday .live-dot{animation:none}}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+#rateSegment{padding:0;text-align:left;background:transparent;color:inherit;border:0;min-height:44px;justify-content:center}
+#rateSegment .player-title::before{content:'⋯ ';color:var(--muted)}
+#rateOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#rateOptions button{white-space:normal;min-height:44px;height:auto;padding:10px 6px;font-size:14px}
+#rateName,.route-comparison{overflow-wrap:anywhere}

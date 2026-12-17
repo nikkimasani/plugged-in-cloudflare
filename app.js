@@ -515,7 +515,7 @@ function sparkHTML(sp) {
   const cards = [];
   if (sp.quote) cards.push(`<article class="spk spk-quote"><span class="spk-k">Quote of the day</span><blockquote>${esc(sp.quote.text)}</blockquote><p class="spk-by">${esc(sp.quote.by)}${sp.quote.source ? `<span class="spk-src">, ${esc(sp.quote.source)}</span>` : ''}</p>${sp.quote.context ? `<p class="spk-note">${esc(sp.quote.context)}</p>` : ''}${sparkSourceLink(sp.quote.link)}</article>`);
   if (sp.fact) cards.push(`<article class="spk spk-fact"><span class="spk-k">Fun fact</span><h3>${esc(sp.fact.title)}</h3><p>${esc(sp.fact.text)}</p>${sparkSourceLink(sp.fact.link)}</article>`);
-  if (sp.poem) cards.push(`<article class="spk spk-poem"><span class="spk-k">Today’s poem${sp.poem.form ? `, ${esc(sp.poem.form.toLowerCase())}` : ''}</span>${sp.poem.title ? `<h3>${esc(sp.poem.title)}</h3>` : ''}<div class="spk-lines">${sp.poem.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</div><p class="spk-note">Written for today’s show</p></article>`);
+  if (sp.poem) cards.push(`<article class="spk spk-poem"><span class="spk-k">A moment before the day${sp.poem.form ? `, ${esc(sp.poem.form.toLowerCase())}` : ''}</span>${sp.poem.title ? `<h3>${esc(sp.poem.title)}</h3>` : ''}<div class="spk-lines">${sp.poem.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</div><p class="spk-note">${sp.poem.author ? esc(sp.poem.author) : 'Written for today’s show'}</p></article>`);
   if (sp.book) cards.push(`<article class="spk spk-book"><span class="spk-k">${sp.book.owned ? 'From your Book Nook' : 'Book pick'}</span><div class="spk-bookhead"><div class="spk-cover" aria-hidden="true"><b>${esc(sp.book.title)}</b><i>${esc(sp.book.author)}</i></div><div><h3>${esc(sp.book.title)}</h3><p class="spk-by">${esc(sp.book.author)}${sp.book.year ? `, ${esc(sp.book.year)}` : ''}</p></div></div><p>${esc(sp.book.blurb || sp.book.review)}</p>${sp.book.takeaway ? `<p class="spk-note">${esc(sp.book.takeaway)}</p>` : ''}${bookActions(sp.book)}</article>`);
   cards.forEach((c, i) => { cards[i] = c.replace(/^(<article class="[^"]+">)([\s\S]*)(<\/article>)$/, '$1<div class="spk-in">$2</div>$3'); });
   return `<section class="spark" aria-labelledby="sparkTitle">
@@ -742,14 +742,14 @@ function buildQueue() {
     if (id === 'drive') return { title: b.edition === 'pm' ? 'Your drive home' : b.weekend ? 'Weekend weather' : 'Your drive', kicker: b.weekend ? 'Weather with Maya' : 'Weather and roads with Maya' };
     if (id === 'lightning') return { title: 'Lightning round', kicker: 'Quick hits with Theo' };
     if (id === 'trivia') return { title: 'Trivia', kicker: 'Trivia with Theo' };
-    if (id === 'spark') return { title: 'Morning spark', kicker: 'A quote, a fact, a poem and a book' };
+    if (id === 'spark') return { title: 'Morning spark', kicker: b.games?.spark?.poem ? 'A moment before the day' : 'A quote and a fact' };
     if (id === 'buzz') return { title: "What the internet's talking about", kicker: 'Trending online with Theo and Maya' };
     if (id === 'scoreboard') return { title: 'Scoreboard', kicker: 'Houston, the Longhorns and around the leagues with Theo' };
     if (id === 'mystery') return { title: b.games?.mystery?.title || 'Mystery', kicker: b.games?.mystery?.type === 'case' ? `The case, day ${b.games.mystery.day} with Maya` : 'Two-minute mystery with Maya' };
     if (id === 'outro') return { title: 'Riddle answer and sign-off', kicker: 'Closing with Maya' };
     const idx = b.stories.findIndex((s) => s.id === id);
     const s = b.stories[idx];
-    return { title: s?.headline || '', kicker: `${s?.catLabel || ''}${s?.host ? ` with ${HOST[s.host]}` : ''}`, storyId: id };
+    return { title: s?.headline || '', kicker: `${s?.feature || s?.catLabel || ''}${s?.host ? ` with ${HOST[s.host]}` : ''}`, storyId: id };
   };
   if (b.full?.url && b.full.chapters?.length) {
     return b.full.chapters.map((c) => ({ id: c.id, url: b.full.url, start: c.start, end: c.end, ...label(c.id) }));
@@ -761,7 +761,6 @@ function buildQueue() {
   const parts = (seg) => seg?.parts?.forEach((part) => add(part, seg.id));
   add(b.intro);
   add(b.drive);
-  parts(b.spark);
   const stories = b.stories.filter((s) => s.audio?.url);
   const lastSports = stories.findLastIndex((s) => s.cat === 'sports');
   const after = b.scoreboard?.audio?.url ? (lastSports < 0 ? stories.length - 1 : lastSports) : -1;
@@ -773,6 +772,7 @@ function buildQueue() {
     }
   });
   parts(b.buzz);
+  parts(b.spark);
   parts(b.trivia);
   add(b.lightning);
   parts(b.mystery);
@@ -818,6 +818,7 @@ function showSegment(i) {
   $('#player').hidden = false; document.body.classList.add('has-player');
   $('#playerKicker').textContent = queueKind === 'single' ? seg.kicker : `${seg.kicker}, ${i + 1} of ${queue.length}`;
   $('#playerTitle').textContent = seg.title;
+  $('#rateSegment').setAttribute('aria-label', `Rate this segment, ${seg.title}`);
   updateMediaSession(seg);
   if (!$('#car').hidden) renderCar();
   $$('[data-listen]').forEach((btn) => btn.classList.toggle('playing', btn.dataset.listen === seg.storyId));
@@ -1071,6 +1072,14 @@ function trafficDelay(t) {
   if (t.mode === 'live' && t.trafficDelayMinutes >= 3) return `${t.trafficDelayMinutes} min above free flow`;
   return '';
 }
+function planningTime(t, typical) {
+  const at = Date.parse(t.mode === 'forecast' ? t.departAt : t.at);
+  if (!Number.isFinite(at) || at + 300000 < Date.now()) return '';
+  const hm = new Intl.DateTimeFormat('en-GB', { timeZone:'America/Chicago', hour:'2-digit', minute:'2-digit' }).format(at);
+  const baseline = typical?.high || (!t.home && hm >= '06:15' && hm <= '06:35' ? 30 : 0);
+  const budget = Math.max(t.minutes + commuteBuffer(), baseline);
+  return budget > t.minutes ? `Allow ${budget} min ${baseline > t.minutes + commuteBuffer() ? (typical ? 'based on recent trips' : 'based on your usual morning drive') : 'including your buffer'}.` : '';
+}
 function renderRoute(t, label) {
   if (!t) { $('#driveRoute').hidden = true; return; }
   const delay = Math.max(t.delayMinutes || 0, t.mode === 'live' ? t.trafficDelayMinutes || 0 : 0);
@@ -1078,12 +1087,12 @@ function renderRoute(t, label) {
   const inc = t.incidents?.[0];
   const road = t.via?.find((name) => /\b288\b/.test(name));
   const details = [t.at && trafficTime(t.at) ? `Checked ${trafficTime(t.at)}` : '',
-    road, t.usesTolls ? 'Tolls' : '', t.arrive ? `Arrive ${t.arrive}` : ''].filter(Boolean);
+    road, t.usesTolls ? 'Tolls' : '', t.arrive && Date.parse(t.mode === 'forecast' ? t.departAt : t.at) + 300000 > Date.now() ? `Arrive ${t.arrive}` : ''].filter(Boolean);
   const conditions = [trafficDelay(t)].filter(Boolean).join(' · ');
   const usual = compareTrafficWithTrips(t, store.get('commuteHistory', []), commuteBuffer());
   const nearby = usual && (usual.low === usual.high ? usual.low : `${usual.low}–${usual.high}`);
-  const current = usual && commuteBuffer() ? `${usual.doorToDoor} min with parking and walking. ` : '';
-  const comparison = usual ? `${current}Your recent trips at this time: ${nearby} min door to door (${usual.count} trips).` : '';
+  const plan = planningTime(t, usual);
+  const comparison = (plan ? `${plan} ` : '') + (usual ? `Your recent trips at this time: ${nearby} min door to door (${usual.count} trips).` : '');
   const incidentDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: '2-digit' });
   const incidents = (t.incidents || []).map((item) => {
     const end = Date.parse(item.estimatedEnd);
@@ -1178,7 +1187,7 @@ function defaultCommute() {
   return trafficWindow() || (houstonNow().hour >= 12 ? 'home' : 'work');
 }
 function liveCommute(direction, compare = false, quiet = false) {
-  const params = new URLSearchParams({ dir: direction });
+  const params = new URLSearchParams({ dir: direction, fresh: '1', policy: store.get('routePolicy','') });
   if (compare) params.set('compare', '1');
   return api(`/api/commute?${params}`, { quiet }).catch(() => null);
 }
@@ -1220,13 +1229,13 @@ async function leavingNow() {
   const trip = route?.ok ? route.trip : null;
   $('#quickUnlock').hidden = !route?.locked;
   const buffer = commuteBuffer();
-  const traffic = trip ? `Traffic checked at ${trafficTime(trip.at)}. About ${trip.minutes} minutes ${isHome ? 'from the office to home' : 'to work'}${buffer ? `, or ${trip.minutes + buffer} with your parking and walking buffer` : ''}.${trip.incidents?.[0] ? ` ${cap(trip.incidents[0].kind)}${trip.incidents[0].road ? ` on ${trip.incidents[0].road}` : ' on the route'}.` : ''}`
+  const traffic = trip ? `Traffic checked at ${trafficTime(trip.at)}. About ${trip.minutes} minutes ${isHome ? 'from the office to home' : 'to work'}${trip.usesTolls ? ' using toll roads' : ''}${buffer ? `, or ${trip.minutes + buffer} with your parking and walking buffer` : ''}.${trip.incidents?.[0] ? ` ${cap(trip.incidents[0].kind)}${trip.incidents[0].road ? ` on ${trip.incidents[0].road}` : ' on the route'}.` : ''}`
     : route?.locked ? 'Live traffic is locked on this device.' : 'Live traffic is unavailable.';
   const headlines = visibleStories(stories).filter((s) => !s.newsletter && !s.sources?.some((source) => source.newsletter))
     .sort((a, b) => (Number(b.importance) || 5) - (Number(a.importance) || 5)).slice(0, 2)
     .map((s) => `${concise(s.headline || s.title, 12)}. ${concise(s.update?.change || s.gist, 24)}`.trim().replace(/[.!?]*$/, '.'));
   const news = headlines.length ? ['Here’s what’s new.', ...headlines] : ['There are no newer stories in the briefing yet.'];
-  const lines = [traffic, commuteHistoryLine(direction), ...news].filter(Boolean);
+  const lines = [traffic, trip && planningTime(trip, compareTrafficWithTrips(trip, store.get('commuteHistory', []), buffer)), commuteHistoryLine(direction), ...news].filter(Boolean);
   quickScript = lines.join(' ');
   output.textContent = lines.join('\n\n');
   play.disabled = false;
@@ -1276,6 +1285,7 @@ function renderTracker() {
 }
 $('#commuteOpen').addEventListener('click', () => {
   $('#commuteDirection').value = defaultCommute();
+  $('#routePolicy').value = store.get('routePolicy','default');
   $('#commuteBuffer').value = commuteBuffer();
   $('#routeComparison').textContent = '';
   renderTracker();
@@ -1288,6 +1298,20 @@ $('#commuteBuffer').addEventListener('change', (event) => {
   $('#routeComparison').textContent = '';
 });
 $('#commuteDirection').addEventListener('change', () => { $('#routeComparison').textContent = ''; });
+$('#routePolicy').addEventListener('change', async (e) => {
+  const select = e.currentTarget, routePolicy = select.value;
+  select.disabled = true;
+  const saved = await api('/api/prefs', { method: 'POST', json: { routePolicy } }).catch(() => null);
+  select.disabled = false;
+  if (!saved?.ok) {
+    select.value = store.get('routePolicy','default');
+    $('#routeComparison').textContent = 'Route setting not saved. Unlock and try again.';
+    return;
+  }
+  store.set('routePolicy',routePolicy);
+  $('#routeComparison').textContent = 'Saved for live traffic and future shows.';
+  loadTraffic();
+});
 $('#compareRoutes').addEventListener('click', async (event) => {
   const button = event.currentTarget, output = $('#routeComparison');
   const direction = $('#commuteDirection').value;
@@ -1845,7 +1869,7 @@ async function savePrefs(patch) {
   } catch { toast('That setting didn’t save. Try again.'); }
 }
 async function loadPrefs() {
-  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); store.set('homeTime', d.prefs.homeTime || '17:00'); store.set('pmShow', d.prefs.pmShow !== false); renderSettings(); } } catch {}
+  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('routePolicy', d.prefs.routePolicy || 'default'); store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); store.set('homeTime', d.prefs.homeTime || '17:00'); store.set('pmShow', d.prefs.pmShow !== false); renderSettings(); } } catch {}
 }
 $('#hideScores').addEventListener('change', (event) => {
   store.set('hideScores', event.currentTarget.checked);
@@ -1936,3 +1960,39 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && briefing && briefing.date !== new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date())) loadBriefing();
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+const segmentOptions = {more:'More like this', less:'Less like this', heard:'Already heard', long:'Too long', confusing:'Confusing', transition:'Bad transition', inaccurate:'Incorrect info', audio:'Audio issue'};
+$('#rateDone').onclick = () => $('#rateDialog').close();
+$('#rateSegment').onclick = () => {
+  const clip = queue[qIndex];
+  if (!clip) return;
+  const kind = /^(intro|drive|spark|buzz|trivia|mystery|scoreboard|lightning|outro|quick)(?:-|$)/.exec(clip.id)?.[1] || 'story';
+  const id = `${queueEdition || bkey()}-${clip.id}`.replace(/[^a-z0-9-]/gi,'').slice(0,80);
+  const story = briefing?.stories?.find(s => s.id === clip.id);
+  const status = $('#rateStatus');
+  $('#rateName').textContent = clip.title;
+  status.textContent = '';
+  const panel = $('#rateOptions');
+  panel.replaceChildren();
+  for (const [action,label] of Object.entries(segmentOptions)) {
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-ghost'; btn.textContent = label;
+    btn.onclick = async () => {
+      if (panel.inert) return;
+      panel.inert = true;
+      status.textContent = 'Saving…';
+      const result = await api('/api/story-feedback', { method:'POST', quiet:true,
+        json: { id, kind: action === 'transition' ? 'handoff' : kind, action } }).catch(() => null);
+      panel.inert = false;
+      if (result?.locked) { status.textContent = 'Unlock to save feedback.'; askPasscode(() => btn.click()); return; }
+      if (!result?.ok) { status.textContent = 'Couldn’t save. Try again.'; return; }
+      if (story && ['more','less'].includes(action)) {
+        const before = store.get('segmentVote.' + id,0), vote = action === 'more' ? 1 : -1;
+        bump(story.cat, (vote-before)*3); store.set('segmentVote.' + id, vote); syncInterests(true);
+      }
+      status.textContent = `Saved for future shows · ${label}`;
+    };
+    panel.append(btn);
+  }
+  $('#rateDialog').showModal();
+};
