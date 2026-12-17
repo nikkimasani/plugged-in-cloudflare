@@ -53,3 +53,20 @@ test('a complete, distinct joke survives missing providers and serious leads',()
     assert.ok(!continuity(b,evening));
   }
 });
+import {nearbyReports} from '../lib/transtar.js';
+test('nearby advisory only includes verified nearby traffic and omits coordinates',()=>{
+  const item={lat:'29.7',lng:'-95.4',desc:'High Water',status:'Verified',location:'Houston'};
+  const reports=nearbyReports([item,{...item,lat:29.8},{...item,status:'Detected'}],[{latitude:29.7,longitude:-95.4}]);
+  assert.deepEqual(reports,[{location:'Houston',kind:'High Water',lanes:''}]);
+});
+import {levelClip} from '../experience.js';
+test('optional short clip processing keeps inner pauses and headroom',()=>{
+  const samples=new Float32Array(3000);
+  samples[1000]=1;samples[1999]=-.9;
+  const result=levelClip(samples,1000);
+  assert.equal(result.offset,.75);
+  assert.equal(result.buffer.byteLength,44+1500*2);
+  assert.equal(new DataView(result.buffer).getUint32(40,true),3000);
+  assert.ok(new DataView(result.buffer).getInt16(44+250*2,true)<32767);
+  assert.equal(levelClip(new Float32Array(1000),1000),null);
+});

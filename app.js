@@ -1,4 +1,4 @@
-import { dailyJoke, jokeLine, unheard, cutExtras, arrivalRecord, compareTrafficWithTrips, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
+import { levelClip, dailyJoke, jokeLine, unheard, cutExtras, arrivalRecord, compareTrafficWithTrips, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
 
 // Plugged In 2.0 — Nikki's morning news show + live feed.
 const $ = (s, el = document) => el.querySelector(s);
@@ -809,7 +809,7 @@ function playbackProgress(key = bkey(), variant = 'full') {
 function savePlayback() {
   if (!['briefing', 'cut'].includes(queueKind) || !queueEdition || !queue[qIndex] ||
       (audio.ended && qIndex === queue.length - 1)) return;
-  const time = audio.currentTime - (fullMode ? queue[qIndex].start : 0);
+  const time = audio.currentTime + (queue[qIndex].offset||0) - (fullMode ? queue[qIndex].start : 0);
   if (time < 0 || !Number.isFinite(time)) return;
   if (store.get('syncOn',false) && queueVariant==='full' && (audio.paused || Date.now()-(savePlayback.last||0)>90000)) {
     savePlayback.last=Date.now();
@@ -853,7 +853,12 @@ function playAt(i, offset = 0) {
   if (queueKind !== 'cut') { cutRequest++; $('#playDrive').classList.remove('busy'); }
   qIndex = i; lastChapter = i;
   const seg = queue[i]; if (!seg) return;
-  if (!audio.src || audio.src !== seg.url) audio.src = seg.url;
+  if(activeClip!==seg) releaseClip(activeClip);
+  activeClip=seg;
+  const source=seg.localUrl||seg.url;
+  if (!audio.src || audio.src !== source) audio.src = source;
+  if(seg.localUrl) offset=Math.max(0,offset-seg.offset);
+  prepareFollowingClip();
   audio.playbackRate = speed;
   seekTo((fullMode && queueKind === 'briefing' ? seg.start : 0) + offset);
   audio.play().catch(() => {});
@@ -893,6 +898,7 @@ audio.addEventListener('ended', () => {
 audio.addEventListener('play', () => { $('#player').classList.add('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
 audio.addEventListener('pause', () => { savePlayback(); $('#player').classList.remove('is-playing'); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
 audio.addEventListener('error', () => { if (audio.src) toast('Audio didn’t load. Check your connection.'); const current=queue[qIndex];
+  if(current?.localUrl){releaseClip(current);playAt(qIndex);return;}
   if(current && !current.retried && navigator.onLine && !audio.ended) {
     current.retried=true;
     const offset=Math.max(0,audio.currentTime-(current.start||0));
@@ -1046,16 +1052,18 @@ async function playCut(length, { resume = false } = {}) {
     .filter((story) => story?.audio?.url && (!hidden || !sportsSpoiler(story)));
   const stories = previouslySelected?.length ? previouslySelected : length === 'full' ? visibleStories(briefing.stories).filter((s) => s.audio?.url)
     : editionStories(visibleStories(briefing.stories), Number(length)*speed-extraTime/60, { heard: new Set([...heardSet(),...store.get('heardLog',[]).map(x=>x.id)]), spoilers: hidden });
-  if (!stories.length) { toast('No story clips fit this edition yet.'); return; }
+  if (!stories.length && !extras.length && !headlineText()) { toast('No clips fit. Opening the headline roundup.'); return readHeadlines(); }
   const title = length === 'full' ? 'Full show' : `${length}-minute edition`;
   const daypart = briefing.edition === 'pm' ? 'drive-home' : 'morning';
   const editionName = length === 'full' ? `the spoiler-free ${daypart} edition` : `the ${length}-minute ${daypart} edition`;
   savePlayback();
   audio.pause();
   $('#playDrive').classList.add('busy');
-  const [open, close] = await Promise.all([
+  const backup=stories.length?'':headlineText();
+  const [open, close, roundup] = await Promise.all([
     speakText(`You're plugged in. Here's ${editionName}.`),
     speakText(`Before we go, a little comic relief. ${jokeLine(showJoke())} Thanks for listening to Plugged In.`),
+    backup?speakText(backup):null,
   ]);
   if (request !== cutRequest) return;
   if (selectedEdition!==bkey()) { $('#playDrive').classList.remove('busy'); return; }
@@ -1065,9 +1073,11 @@ async function playCut(length, { resume = false } = {}) {
     ...(open?.url ? [tag('intro', 'Opening', open.url)] : []),
     ...extras.filter(x=>x.id==='drive').map(x=>tag(x.id,x.title,x.audio.url)),
     ...stories.map((story) => ({ id: story.id, snapshot:story, storyId: story.id, title: story.headline, kicker: story.catLabel || title, url: story.audio.url })),
+    ...(roundup?.url?[tag('headlines','From the publishers',roundup.url)]:[]),
     ...extras.filter(x=>x.id!=='drive').map(x=>tag(x.id,x.title,x.audio.url)),
     ...(close?.url ? [tag('outro', 'Sign-off', close.url)] : []),
   ];
+  if(!queue.length) return readHeadlines();
   if(!close?.url) queue.at(-1).bonusJoke=jokeLine(showJoke());
   queueKind = 'cut'; queueEdition = selectedEdition; fullMode = false;
   queueVariant = variant;
@@ -1120,7 +1130,7 @@ function planningTime(t, typical) {
 function renderRoute(t, label) {
   if (!t) { $('#driveRoute').hidden = true; return; }
   const delay = Math.max(t.delayMinutes || 0, t.mode === 'live' ? t.trafficDelayMinutes || 0 : 0);
-  const level = delay >= 8 || t.incidents?.some((i) => i.delayMin >= 5 || i.kind === 'road closure') ? 'bad' : delay >= 3 ? 'slow' : 'ok';
+  const level = delay >= 8 || t.incidents?.some((i) => i.delayMin >= 5 || i.kind === 'road closure' || i.kind==='flooding') ? 'bad' : delay >= 3 ? 'slow' : 'ok';
   const inc = t.incidents?.[0];
   const road = t.via?.find((name) => /\b288\b/.test(name));
   const details = [t.at && trafficTime(t.at) ? `Checked ${trafficTime(t.at)}` : '',
@@ -1562,23 +1572,34 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) load
 async function cacheAudio(manual = false) {
   if (!briefing || !('caches' in window)) return;
   const urls = [...new Set(buildQueue().map((s) => s.url))];
+  if(!urls.length){$('#offlineState').textContent='No audio available to download.';return;}
+  const editionKey=bkey();
   const el = $('#offlineState');
   try {
     const cache = await caches.open('pi-audio-v1');
-    let done = 0;
+    let done = 0, unverified=0;
     for (const url of urls) {
+      if(bkey()!==editionKey) return;
       if (!(await cache.match(url))) {
         el.textContent = 'Saving today’s show to this phone…';
         let res = await fetch(url, { mode: 'cors' }).catch(() => null);
         if (!res || !res.ok) res = await fetch(url, { mode: 'no-cors' }).catch(() => null);
         if (res && (res.ok || res.type === 'opaque')) await cache.put(url, res);
       }
-      done++;
+      const hit=await cache.match(url);
+      if(hit?.ok)done++;
+      else if(hit?.type==='opaque')unverified++;
+      if(bkey()!==editionKey) return;
+      el.textContent='Downloaded '+done+' of '+urls.length+' audio files';
     }
-    el.textContent = 'Saved on this phone for the drive';
-    for (const req of await cache.keys()) if (!urls.includes(req.url) && !req.url.includes('/speak/')) cache.delete(req);
+    if(done!==urls.length){
+      el.textContent=unverified?'Some audio could not be verified offline.':'Download incomplete. Retry in You.';
+      return;
+    }
+    el.textContent = 'Full episode saved on this phone';
+    for (const req of await cache.keys()) if (!urls.includes(req.url) && !req.url.includes('/speak/') && !req.url.includes(currentHoustonDate())) cache.delete(req);
     if (manual) toast('Today’s show is saved on this phone');
-  } catch { el.textContent = ''; if (manual) toast('Couldn’t save the show right now'); }
+  } catch { el.textContent = 'Download incomplete. Retry in You.'; if (manual) toast('Couldn’t save the show right now'); }
 }
 function maybeAutoOffline() {
   if (!store.get('autoOffline', true)) { $('#offlineState').textContent = ''; return; }
@@ -1619,7 +1640,7 @@ function renderLive() {
     .filter(it=>liveFilter==='all'||it.cat===liveFilter||(liveFilter==='following' && (profile.follow||[]).some(t=>match(it,t))));
   const urgent=items.find(x=>x.breaking);
   $('#liveTitle').textContent=urgent?'Live · Breaking':'Live';
-  const fresh = (live.items || []).filter((it) => Date.parse(it.published) > lastSeen).length;
+  const fresh = items.filter((it) => Date.parse(it.published) > lastSeen).length;
   $('#liveSince').textContent = live.refreshing ? `Refreshing · Last updated ${ago(live.builtAt)}`
     : lastSeen ? `${fresh} new since you last looked` : `Updated ${ago(live.builtAt)}`;
   $('#liveChips').innerHTML = (profile.follow?.length?[['following','Following'],...CATS]:CATS).map(([id, label]) => `<button class="chip ${liveFilter === id ? 'is-on' : ''}" data-cat="${id}" type="button">${label}</button>`).join('');
@@ -2204,9 +2225,9 @@ function announceChange(old,trip){
     }
   }
   if(!store.get('interrupt',false)||audio.paused||document.hidden||old.home!==trip.home) return;
-  const closure=x=>x.incidents?.find(y=>y.kind==='road closure')?.road||'';
+  const closure=x=>x.incidents?.filter(y=>['road closure','flooding'].includes(y.kind)).map(y=>y.kind+' '+(y.road||'')).join(', ')||'';
   if(Math.abs(old.minutes-trip.minutes)<8 && !(closure(trip)&&closure(old)!==closure(trip))) return;
-  speakOverShow('Traffic update. '+trip.line);
+  speakOverShow('Traffic update. '+trip.line+(closure(trip)?'. '+closure(trip):''));
 }
 $('#planRoute').onclick=async e=>{
   const dir=$('#commuteDirection').value,root=$('#planResult'),button=e.currentTarget;
@@ -2228,6 +2249,8 @@ $('#planRoute').onclick=async e=>{
     <p class="hint">Checked ${trafficTime(rows[0].at)}. Later times are forecasts. * Tolls. Excludes walking and parking.</p>
     <a href="https://traffic.houstontranstar.org/" target="_blank" rel="noopener noreferrer">Houston TranStar incidents and high water ↗</a>`;
   if(live?.trip?.path?.length>1) plotRoute(root,live.trip);
+  for(const report of live?.trip?.nearby||[]) radioRow(root,report.kind+' · '+report.location,'Houston TranStar · nearby, direction unconfirmed · '+report.lanes);
+  for(const incident of live?.trip?.incidents||[]) if(incident.kind==='flooding') radioRow(root,'High water reported · '+(incident.road||'route'),'Route alert');
 };
 function plotRoute(root,trip){
   const pts=trip.path.map(([x,y])=>[x*.87,-y]);
@@ -2246,12 +2269,12 @@ for(const id of ['commuteDirection','routePolicy']) $('#'+id).addEventListener('
 
 function displayPrefs(){
   document.body.classList.toggle('larger',store.get('larger',false));
-  const target=store.get('driveFirst',false)?$('#bubbles'):$('#nextGames');
+  const target=store.get('driveFirst',false)?$('#bubbles'):$('#headlineBackup');
   const ids=['editionSeg','drive'];
   const actions=$('#leavingNow').parentElement;
   target.before(...ids.map(id=>$('#'+id)),actions,$('#offlineState'),$('#digest'));
 }
-for(const id of ['larger','driveFirst','interrupt','syncOn','toll']){
+for(const id of ['larger','driveFirst','interrupt','syncOn','toll','levelAudio']){
   const el=$('#'+id),prop=id==='toll'?'value':'checked';
   el[prop]=store.get(id,id==='toll'?'':false);
   el.onchange=()=>{store.set(id,el[prop]);displayPrefs();};
@@ -2357,11 +2380,17 @@ async function readAloud(text){
   else toast('Audio unavailable. Open the text instead.');
 }
 function tellJoke(){return readAloud(jokeLine(showJoke()));}
-async function readHeadlines(){
+function headlineText(){
   const cats=new Set();
   const list=unheard(visibleStories(briefing?.sourceHeadlines||[]),store.get('heardLog',[]))
     .filter(x=>x.outlet&&x.title&&!cats.has(x.cat)&&cats.add(x.cat)).slice(0,4);
-  if(!list.length){
+  return list.length?'From the publishers. '+list.map(x=>x.outlet+' reports, '+x.title).join('. '):'';
+}
+async function readHeadlines(){
+  const text=headlineText();
+  if(text)return readAloud(text);
+  const list=[],cats=new Set();
+  {
     const fresh=await api('/api/live',{quiet:true}).catch(()=>null);
     list.push(...unheard(visibleStories(fresh?.items),store.get('heardLog',[])).filter(x=>x.title && x.outlet && Date.parse(x.published)>Date.now()-12*3600e3 && !cats.has(x.cat)&&cats.add(x.cat)).slice(0,4));
     if(!list.length){toast('No fresh headlines available.');return;}
@@ -2371,3 +2400,35 @@ async function readHeadlines(){
 $('#revealDaily').onclick=revealDaily;
 $('#playDaily').onclick=tellJoke;
 $('#headlineBackup').onclick=readHeadlines;
+
+let activeClip,preparedClip;
+function releaseClip(clip){
+  if(clip?.localUrl){URL.revokeObjectURL(clip.localUrl);delete clip.localUrl;delete clip.offset;}
+}
+async function prepareFollowingClip(){
+  const clip=queue[qIndex+1];
+  if(preparedClip!==clip && preparedClip!==activeClip) releaseClip(preparedClip);
+  preparedClip=clip;
+  if(!store.get('levelAudio',false)||queueKind!=='cut'||!clip||clip.localUrl||clip.preparing||
+     !window.OfflineAudioContext||navigator.connection?.saveData) return;
+  clip.preparing=true;
+  try{
+    const res=await fetch(clip.url);
+    if(!res.ok||Number(res.headers.get('content-length'))>8e6)return;
+    const raw=await res.arrayBuffer();
+    if(raw.byteLength>8e6||queue[qIndex+1]!==clip)return;
+    const context=new OfflineAudioContext(1,1,24000);
+    const decoded=await context.decodeAudioData(raw);
+    if(queue[qIndex+1]!==clip||decoded.duration>240)return;
+    const samples=decoded.getChannelData(0);
+    if(decoded.numberOfChannels===2){
+      const right=decoded.getChannelData(1);
+      for(let i=0;i<samples.length;i++) samples[i]=(samples[i]+right[i])/2;
+    }
+    const result=levelClip(samples,decoded.sampleRate);
+    if(!result)return;
+    clip.localUrl=URL.createObjectURL(new Blob([result.buffer],{type:'audio/wav'}));
+    clip.offset=result.offset;
+  }catch{/* The original MP3 is always available to the player. */}
+  finally{clip.preparing=false;}
+}

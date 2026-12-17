@@ -123,3 +123,28 @@ export function dailyJoke(date,pm=false,joke=null){
 export function jokeLine(joke){
   return [joke.setup,joke.punchline].map(s=>s.trim().replace(/([^.!?])$/,'$1.')).join(' ');
 }
+
+// Prepare one mono clip at a time. Keep a quarter second around speech,
+// preserve internal pauses, and limit gain to prevent clipped peaks.
+export function levelClip(samples,rate) {
+  const first=samples.findIndex(x=>Math.abs(x)>.003);
+  if(first<0)return null;
+  const last=samples.findLastIndex(x=>Math.abs(x)>.003);
+  const start=Math.max(0,first-Math.floor(rate*.25));
+  const end=Math.min(samples.length,last+1+Math.floor(rate*.25));
+  let peak=0,sum=0,count=0;
+  for(let i=first;i<=last;i++){
+    const x=Math.abs(samples[i]);
+    peak=Math.max(peak,x);
+    if(x>.003){sum+=x*x;count++;}
+  }
+  const gain=Math.min(2,.95/peak,.14/Math.sqrt(sum/count));
+  const bytes=(end-start)*2;
+  const wav=new DataView(new ArrayBuffer(44+bytes));
+  const tag=(at,s)=>[...s].forEach((v,i)=>wav.setUint8(at+i,v.charCodeAt(0)));
+  tag(0,'RIFF');tag(8,'WAVE');tag(12,'fmt ');tag(36,'data');
+  for(const [pos,n] of [[4,36+bytes],[16,16],[24,rate],[28,rate*2],[40,bytes]]) wav.setUint32(pos,n,true);
+  for(const [pos,n] of [[20,1],[22,1],[32,2],[34,16]]) wav.setUint16(pos,n,true);
+  for(let i=start;i<end;i++) wav.setInt16(44+(i-start)*2,Math.round(samples[i]*gain*32767),true);
+  return {buffer:wav.buffer,offset:start/rate};
+}
