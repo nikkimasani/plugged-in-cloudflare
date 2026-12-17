@@ -36,3 +36,20 @@ test('traffic escalation, closure, confirmed recovery and new delay',()=>{
   assert.ok(c.title);
   assert.ok(trafficChange(c.state,trip).title);
 });
+import {dailyJoke,jokeLine} from '../experience.js';
+import {bookends,continuity} from '../lib/production.js';
+import {eveningOpening} from '../lib/evening-editor.js';
+test('a complete, distinct joke survives missing providers and serious leads',()=>{
+  const date='2026-12-17';
+  assert.notDeepEqual(dailyJoke(date,true),dailyJoke(date,false));
+  for(const evening of [false,true]){
+    const joke=dailyJoke(date,evening,{setup:'Incomplete'});
+    const bits=bookends({evening,joke,stories:[{headline:'A serious investigation',tone:'serious'}],out:{}});
+    assert.ok(!bits.coldOpen.includes(joke.setup));
+    assert.ok(bits.signoff.includes(jokeLine(joke)));
+    const b={games:{joke:bits.joke},intro:{host:'maya',script:evening?eveningOpening(bits.coldOpen):bits.coldOpen},outro:{host:'maya',script:bits.signoff}};
+    assert.ok(continuity(b,evening));
+    b.outro.script='Goodbye.';
+    assert.ok(!continuity(b,evening));
+  }
+});

@@ -79,3 +79,47 @@ export function cutExtras(b, seconds, hidden) {
     g.parts.reduce((n,x)=>n+x.audio.seconds,0)<seconds*.28);
   return clips.concat((group?.parts||[]).map(x=>({...x,title:group===b.spark?'Morning spark':group===b.trivia?'Trivia':'Trending'})));
 }
+
+// Separate morning and evening rotations, stable through retries and offline playback.
+const backupJokes = [
+  ['Why did the calendar decline another meeting?', 'It already had too many dates.'],
+  ['I started a book club for people who never finish books.', 'We meet every other chapter.'],
+  ['Why did the coffee call tech support?', 'It kept getting filtered out.'],
+  ['My GPS asked if I wanted to avoid traffic in Houston.', 'I said yes, and it told me to work from home.'],
+  ['I told my suitcase there were no trips planned.', 'Now I’m dealing with emotional baggage.'],
+  ['I asked my watch to count my steps around the bookstore.', 'It said I was making excellent progress in fiction.'],
+  ['Why did the spreadsheet get promoted?', 'It knew how to excel under pressure.'],
+  ['I bought a treadmill with a reading stand.', 'So far I’ve finished the instructions.'],
+  ['Why did the librarian bring a ladder?', 'The next chapter was on a whole new level.'],
+  ['My dog keeps sitting in on my video calls.', 'Apparently he’s the head of human treats.'],
+  ['Why did the traffic light turn red?', 'You would too if everyone watched you change.'],
+  ['I signed up for a class on procrastination.', 'I’ll tell you how it goes eventually.'],
+  ['Why did the computer put on glasses?', 'It wanted to improve its web sight.'],
+  ['I made a playlist for my commute called Shortcuts.', 'It’s somehow twelve minutes longer.'],
+  ['How does a penguin build a house?', 'Igloos it together.'],
+  ['I finally organized my craft supplies.', 'Now I have room for more craft supplies.'],
+  ['What did one wall say to the other?', 'I’ll meet you at the corner.'],
+  ['I asked my smart speaker for some peace and quiet.', 'It started a podcast about mindfulness.'],
+  ['Why did the bicycle take a nap?', 'It was two tired.'],
+  ['My phone said my screen time was down thirty percent.', 'I’ve been using my tablet.'],
+  ['What do you call a factory that makes okay products?', 'A satisfactory.'],
+  ['I tried to catch fog on my way to work.', 'I mist.'],
+  ['Why don’t eggs tell each other secrets?', 'They crack under pressure.'],
+  ['I bought a new planner to help me save money.', 'Unfortunately it came in three other colors.'],
+  ['Why did the scarecrow win an award?', 'He was outstanding in his field.'],
+  ['I joined a gym that offers a free trial.', 'So far the hardest exercise is finding the cancellation button.'],
+  ['What does a cloud wear under its raincoat?', 'Thunderwear.'],
+  ['I’ve been practicing my golf swing in the living room.', 'My lamp says I need to work on my follow-through.'],
+  ['Why did the math book look stressed?', 'It had too many problems.'],
+  ['The quickest route home went right past a taco truck.', 'My estimated arrival time is now a personal decision.'],
+  ['What did the ocean say to the beach?', 'Nothing. It just waved.']
+];
+export function dailyJoke(date,pm=false,joke=null){
+  if([joke?.setup,joke?.punchline].every(x=>typeof x==='string' && x.trim() && x.length<=220 && !/\b(?:Nikki|Theo|Maya)\b/i.test(x))) return joke;
+  const day=Math.floor(Date.parse(date+'T12:00:00Z')/86400000)||0;
+  const [setup,punchline]=backupJokes[Math.abs(day*2+Number(pm))%backupJokes.length];
+  return {setup,punchline};
+}
+export function jokeLine(joke){
+  return [joke.setup,joke.punchline].map(s=>s.trim().replace(/([^.!?])$/,'$1.')).join(' ');
+}

@@ -1,4 +1,4 @@
-import { unheard, cutExtras, arrivalRecord, compareTrafficWithTrips, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
+import { dailyJoke, jokeLine, unheard, cutExtras, arrivalRecord, compareTrafficWithTrips, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
 
 // Plugged In 2.0 — Nikki's morning news show + live feed.
 const $ = (s, el = document) => el.querySelector(s);
@@ -258,6 +258,7 @@ function renderToday(data) {
   const now = new Date();
   tickClock();
   const b = briefing;
+  $('#headlineBackup').hidden=!b || b.stories.length>0;
   $('#view-today').dataset.pm=String(b?.edition==='pm');
   digest();
   if ($('#view-listen').classList.contains('is-active')) radioLibrary();
@@ -825,6 +826,7 @@ function startBriefing(index = 0, offset = 0) {
   queueVariant = 'full';
   queueEdition = bkey();
   queue = buildQueue().map(q=>({...q,snapshot:findStory(q.storyId)}));
+  if (queue.length && !briefing.games?.joke?.punchline) queue.at(-1).bonusJoke=jokeLine(showJoke());
   fullMode = Boolean(queue[0]?.start != null);
   if (!queue.length) { toast('No audio in this show yet'); return; }
   playAt(Math.max(0, Math.min(index, queue.length - 1)), offset);
@@ -884,6 +886,7 @@ audio.addEventListener('ended', () => {
   const seg = queue[qIndex];
   if (['briefing', 'cut'].includes(queueKind) && seg?.storyId) markHeard(seg.storyId, queueEdition);
   if (['briefing', 'cut'].includes(queueKind) && !fullMode && qIndex < queue.length - 1) { playAt(qIndex + 1); return; }
+  if (seg?.bonusJoke && window.speechSynthesis && !speechSynthesis.speaking) speakOverShow('And one last thing. '+seg.bonusJoke);
   $('#player').classList.remove('is-playing');
   if (['briefing', 'cut'].includes(queueKind) && queueEdition) { store.set(progressKey(queueEdition, queueVariant), null); renderDriveCard(); }
 });
@@ -1052,7 +1055,7 @@ async function playCut(length, { resume = false } = {}) {
   $('#playDrive').classList.add('busy');
   const [open, close] = await Promise.all([
     speakText(`You're plugged in. Here's ${editionName}.`),
-    speakText(`That's ${editionName}. Thanks for listening to Plugged In.`),
+    speakText(`Before we go, a little comic relief. ${jokeLine(showJoke())} Thanks for listening to Plugged In.`),
   ]);
   if (request !== cutRequest) return;
   if (selectedEdition!==bkey()) { $('#playDrive').classList.remove('busy'); return; }
@@ -1065,6 +1068,7 @@ async function playCut(length, { resume = false } = {}) {
     ...extras.filter(x=>x.id!=='drive').map(x=>tag(x.id,x.title,x.audio.url)),
     ...(close?.url ? [tag('outro', 'Sign-off', close.url)] : []),
   ];
+  if(!close?.url) queue.at(-1).bonusJoke=jokeLine(showJoke());
   queueKind = 'cut'; queueEdition = selectedEdition; fullMode = false;
   queueVariant = variant;
   const i = p ? queue.findIndex((clip) => clip.id === p.id) : -1;
@@ -1505,6 +1509,7 @@ function renderDriveCard({ resetMeta = false } = {}) {
   $('#playDriveLabel').textContent = p && !spoilersHidden() && store.get('listeningLength', 'full') === 'full' ? 'Pick up where you left off' : (briefing.edition === 'pm' ? 'Your drive home' : briefing.weekend ? 'Your weekend show' : 'Morning show');
   if (p && total && !spoilersHidden() && store.get('listeningLength', 'full') === 'full') $('#playDriveMeta').textContent = `${mins(p.abs)} of ${mins(total)} min in, ${mins(total - p.abs)} min to go`;
   $('#startOver').hidden = !p || spoilersHidden() || store.get('listeningLength', 'full') !== 'full';
+  if(!briefing.stories.length) $('#playDriveMeta').textContent='Short edition · Publisher headlines available separately';
   if(briefing.textOnly){$('#playDriveLabel').textContent='Reading edition';$('#playDriveMeta').textContent='Voice generation paused';}
   const d = briefing.drive;
   const wx = d?.wx;
@@ -1686,7 +1691,7 @@ const dueWords = (words = store.get('words', [])) => words.filter((w) => (w.due 
 function strengthDots(box = 0) { return `<span class="dots-strength" aria-label="Strength ${box} of 5">${[1, 2, 3, 4, 5].map((n) => `<i class="${n <= box ? 'on' : ''}"></i>`).join('')}</span>`; }
 /* ---------------- play: riddle, trivia, mystery ---------------- */
 function renderGames() {
-  const g = briefing?.games || {};
+  const g = {...briefing?.games,joke:showJoke()};
   const date = bkey();
   const box = $('#games');
   headlineGame();
@@ -1705,7 +1710,7 @@ function renderGames() {
   if (g.joke) {
     const shown = store.get(`joke.${date}`, false);
     out.push(`<article class="game game-joke">
-      <div class="game-head"><h3>Joke of the day</h3><button class="mini-listen" type="button" data-listen="intro" aria-label="Hear Maya tell it">${playSvg}</button></div>
+      <div class="game-head"><h3>Joke of the day</h3><button class="mini-listen" type="button" id="hearJoke" aria-label="Hear the joke">${playSvg}</button></div>
       <p class="game-q">${esc(g.joke.setup)}</p>
       ${shown ? `<p class="game-a">${esc(g.joke.punchline)}</p>` : ''}<button class="btn" type="button" id="jokeShow">${shown ? 'Hide punchline' : 'Reveal punchline'}</button>
       ${g.joke.source ? `<p class="hint">From the ${esc(g.joke.source)}</p>` : ''}
@@ -1752,7 +1757,8 @@ function renderGames() {
   $('#triviaNext')?.addEventListener('click', () => { const st = store.get(`trivia.${date}`); if (st.i >= g.trivia.questions.length - 1) st.done = true; else st.i++; store.set(`trivia.${date}`, st); renderGames(); });
   $('#triviaReset')?.addEventListener('click', () => { store.set(`trivia.${date}`, null); renderGames(); });
   $$('#games [data-accuse]').forEach((b) => b.addEventListener('click', () => { store.set(`accuse.${b.dataset.case}`, Number(b.dataset.accuse)); renderGames(); }));
-  $$('#games .mini-listen').forEach((b) => b.addEventListener('click', () => listenTo(b.dataset.listen)));
+  $('#hearJoke')?.addEventListener('click',tellJoke);
+  $$('#games .mini-listen[data-listen]').forEach((b) => b.addEventListener('click', () => listenTo(b.dataset.listen)));
 }
 /* ---------------- word puzzle ---------------- */
 // Guess the five-letter word in six tries. Green: right spot. Amber: in the word.
@@ -2060,6 +2066,11 @@ function radioRow(root,title,caption,action) {
 }
 function digest(){
   const root=$('#freshList');
+  $('#dailyLaugh').hidden=!briefing;
+  if(briefing && $('#jokeQuestion').textContent!==showJoke().setup){
+    $('#jokeQuestion').textContent=showJoke().setup;
+    $('#answerText').hidden=true;$('#revealDaily').textContent='Reveal punchline';
+  }
   root.replaceChildren();
   const fresh=unheard(visibleStories(briefing?.stories),store.get('heardLog',[]))
     .filter(s=>!heardSet().has(s.id)).sort((a,b)=>Number(!!b.update)-Number(!!a.update)||b.importance-a.importance);
@@ -2090,7 +2101,12 @@ function radioLibrary() {
       book.read=!book.read;store.set('bookshelf',books);radioLibrary();
     }));
   }
-  heading(briefing?bkey()+' · Chapters':'Waiting for the show');
+  heading(briefing?(briefing.edition==='pm'?'Drive home':'Morning show')+' · '+briefing.date:'Waiting for the show');
+  if(briefing){
+    radioRow(root,'Joke of the day',showJoke().setup,tellJoke);
+    if(briefing.full?.url&&!spoilersHidden()) radioRow(root,'Play full episode',Math.ceil((briefing.full.seconds||0)/60)+' min',()=>startBriefing());
+    if(!briefing.stories.length) radioRow(root,'Listen to publisher headlines','Source roundup',readHeadlines);
+  }
   visibleStories(briefing?.stories).forEach(s=>radioRow(root,s.headline,[heardSet().has(s.id)?'Heard':s.catLabel,s.audio?.seconds?Math.ceil(s.audio.seconds/60)+' min':'Read'].join(' · '),()=>s.audio?.url?listenTo(s.id):openReader(s)));
 }
 async function archive(date){
@@ -2321,3 +2337,37 @@ function headlineGame(){
     (wins.length>=10?'Headline expert':wins.length>=3?'Sharp listener':wins.length?'First win':'First win at 1 correct')+' · '+wins.length+' wins';
   root.append(status);
 }
+
+function showJoke(){
+  return dailyJoke(briefing?.date||currentHoustonDate(),briefing?.edition==='pm',briefing?.games?.joke);
+}
+function revealDaily(){
+  const answer=$('#answerText');
+  answer.textContent=showJoke().punchline;
+  answer.hidden=!answer.hidden;
+  $('#revealDaily').textContent=answer.hidden?'Reveal punchline':'Hide punchline';
+}
+async function readAloud(text){
+  if(window.speechSynthesis){
+    if(speechSynthesis.speaking){speechSynthesis.cancel();return;}
+    speakOverShow(text);return;
+  }
+  const r=await speakText(text);
+  if(r?.url) playSingle({id:'bonus',url:r.url,title:'Plugged In',kicker:'On demand'});
+  else toast('Audio unavailable. Open the text instead.');
+}
+function tellJoke(){return readAloud(jokeLine(showJoke()));}
+async function readHeadlines(){
+  const cats=new Set();
+  const list=unheard(visibleStories(briefing?.sourceHeadlines||[]),store.get('heardLog',[]))
+    .filter(x=>x.outlet&&x.title&&!cats.has(x.cat)&&cats.add(x.cat)).slice(0,4);
+  if(!list.length){
+    const fresh=await api('/api/live',{quiet:true}).catch(()=>null);
+    list.push(...unheard(visibleStories(fresh?.items),store.get('heardLog',[])).filter(x=>x.title && x.outlet && Date.parse(x.published)>Date.now()-12*3600e3 && !cats.has(x.cat)&&cats.add(x.cat)).slice(0,4));
+    if(!list.length){toast('No fresh headlines available.');return;}
+  }
+  return readAloud('From the publishers. '+list.map(x=>x.outlet+' reports, '+x.title).join('. '));
+}
+$('#revealDaily').onclick=revealDaily;
+$('#playDaily').onclick=tellJoke;
+$('#headlineBackup').onclick=readHeadlines;
