@@ -1,6 +1,6 @@
 // Plugged In service worker: app shell offline, and today's audio served from
 // the phone (with byte ranges, which iOS needs for <audio>).
-const SHELL = 'pi-shell-v43';
+const SHELL = 'pi-shell-v44';
 const AUDIO = 'pi-audio-v1';
 const SHELL_FILES = ['/', '/app.js', '/experience.js', '/app.css', '/manifest.webmanifest', '/words5.json', '/icons/logo.svg', '/icons/icon-192.png', '/icons/icon-512.png', ...['top', 'politics', 'houston', 'tech', 'money', 'culture', 'sports', 'intro', 'drive', 'lightning', 'outro'].map((a) => `/icons/art/${a}.jpg`)];
 
@@ -18,8 +18,10 @@ async function rangeResponse(cached, rangeHeader) {
   const size = buf.byteLength;
   let start = m && m[1] ? +m[1] : 0;
   let end = m && m[2] ? +m[2] : size - 1;
+  if (!m || (!m[1] && !m[2])) return cached;
   if (!m[1] && m[2]) { start = size - +m[2]; end = size - 1; }
   end = Math.min(end, size - 1);
+  if (start > end || start >= size) return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+size}});
   return new Response(buf.slice(start, end + 1), {
     status: 206,
     headers: {

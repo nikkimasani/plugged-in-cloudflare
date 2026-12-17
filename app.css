@@ -644,3 +644,29 @@ body.car-on{overflow:hidden}
 #rateOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #rateOptions button{white-space:normal;min-height:44px;height:auto;padding:10px 6px;font-size:14px}
 #rateName,.route-comparison{overflow-wrap:anywhere}
+
+/* Radio library and show controls */
+.studio{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0;overflow-wrap:anywhere}
+.studio summary{font-weight:750;cursor:pointer}
+.studio label,.studio p,#planResult p{display:block;margin:14px 0}
+.studio input:not([type=checkbox]),.studio select{display:block;max-width:100%;width:100%;background:var(--raise);color:var(--ink);font:inherit;border-radius:10px;border:1px solid var(--line);padding:10px;margin-top:6px}
+.studio input{accent-color:var(--accent)}
+#weights label{display:grid;grid-template-columns:100px 1fr 32px;align-items:center;gap:8px;font-size:14px}
+#weights input{min-width:0;padding:0}
+.radio-row{display:block;padding:14px 0;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font-weight:630;overflow-wrap:anywhere}
+.radio-row small{display:block;color:var(--muted);font-weight:500;margin-bottom:4px}
+.radio-row:disabled{opacity:.65}
+#library h2{margin-top:24px;font-size:19px}
+#planResult svg{width:100%;height:180px;background:var(--surface);border-radius:12px;stroke-width:4}
+#planResult table{width:100%;font-size:14px;text-align:left}
+#planResult td{padding:6px 0}
+#planResult .best{font-weight:800;color:var(--ink);background:var(--accent-soft)}
+#commuteDialog{max-height:88dvh;overflow:auto}
+.car-up{font-size:15px;color:#ddd;text-align:center;overflow-wrap:anywhere}
+.car{overflow-y:auto}
+.car .car-back15,.car .car-close{min-height:44px}
+body.larger :is(.r-text,.radio-row,.drive-meta,.drive-wx,.feat p){font-size:19px;line-height:1.45}
+#view-today[data-pm=true] .drive{background:linear-gradient(135deg,#152346,#433568);color:white}
+#view-today[data-pm=true] .drive :is(.drive-meta,.drive-wx,.hint,.drive-traffic,.drive-title){color:#fff}
+#view-today .drive-text{min-width:0}
+.drive .drive-meta,.drive .drive-title{white-space:normal;overflow-wrap:anywhere;overflow:visible}

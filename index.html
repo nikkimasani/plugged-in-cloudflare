@@ -87,7 +87,8 @@
       </div>
     <p class="offline-state" id="offlineState"></p>
 
-    <div id="nextGames" class="next-games" hidden></div>
+    <details class="studio" id="digest" hidden><summary>Since you last listened</summary><div id="freshList"></div></details>
+    <div id="nextGames"  class="next-games" hidden></div>
     <div id="sparkWrap"></div>
 
     <div class="section-row" id="moreHead" hidden><h2 class="h2">More for you</h2><button class="link-btn" type="button" id="skimAll">Skim all</button></div>
@@ -106,11 +107,21 @@
   </section>
 
   <!-- ============ LIVE ============ -->
-  <section class="view" id="view-live" aria-labelledby="liveTitle">
+  <section class="view" id="view-listen">
+    <header class="top"><div><p class="top-date">Your radio library</p><h1 class="top-title">Listen</h1></div></header>
+    <div class="drive-actions"><button class="btn" id="fit">Fit my drive</button><button class="btn btn-ghost" id="bookmark">Bookmark audio</button><button class="btn btn-ghost" data-open="saved">Saved stories</button></div>
+    <div class="studio"><label>Sleep timer <select id="sleep"><option value="0">Off</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="45">45 minutes</option></select></label>
+    <button class="link-btn" id="syncResume">Resume from another device</button><p class="hint" id="sleepStatus"></p></div>
+    <button class="btn" id="extendShow" hidden></button><div id="library"></div>
+    <details class="studio"><summary>Past episodes</summary><label>Date <input type="date" id="archiveDate"></label>
+    <select id="archiveEdition" aria-label="Show"><option value="am">Morning</option><option value="pm">Drive home</option></select>
+    <button class="btn" id="archiveLoad">Find episode</button><input id="archiveSearch" type="search" placeholder="Search this episode" aria-label="Search episode"><div id="archiveResults"></div></details>
+  </section>
+  <section class="view" id="view-live"  aria-labelledby="liveTitle">
     <header class="top">
       <div>
         <p class="top-date" id="liveSince"></p>
-        <h1 class="top-title" id="liveTitle">Live</h1>
+        <h1 class="top-title" id="liveTitle">Live</h1><button class="link-btn" data-open="trending">Explore trending stories ›</button>
       </div>
       <div class="top-actions">
         <button class="icon-btn" id="liveRefresh" type="button" aria-label="Refresh">
@@ -147,7 +158,7 @@
     <header class="top">
       <div><p class="top-date" id="playDate">Play along on the drive, or right here</p><h1 class="top-title" id="wordsTitle">Play</h1></div>
     </header>
-    <div class="games" id="games"></div>
+    <div class="studio" id="headlineGame" hidden></div><div class="games" id="games"></div>
     <div class="section-row words-head"><div><h2 class="h2">Your words</h2><p class="hint" id="wordsCount"></p></div><button class="btn btn-small" id="quizBtn" type="button">Quiz me</button></div>
     <div class="quiz" id="quiz" hidden></div>
     <ul class="word-list" id="wordList"></ul>
@@ -156,9 +167,31 @@
   <!-- ============ SETTINGS ============ -->
   <section class="view" id="view-settings" aria-labelledby="setTitle">
     <header class="top">
-      <div><p class="top-date">Plugged In</p><h1 class="top-title" id="setTitle">Settings</h1></div>
+      <div><p class="top-date">Plugged In</p><h1 class="top-title" id="setTitle">You</h1></div>
       <div class="top-actions"><button class="icon-btn" type="button" data-open="today" aria-label="Close settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     </header>
+    <div class="drive-actions"><button class="btn btn-ghost" data-open="saved">Saved stories</button><button class="btn btn-ghost" data-open="trending">Trending</button></div>
+    <details class="studio" id="mixPanel"><summary>Your show &amp; interests</summary><form id="studioForm">
+    <p class="hint">Relative airtime targets for the editor. Zero excludes a category from planning. News availability can change the final mix.</p>
+    <div id="weights"></div>
+    <label>Follow topics, separated by commas<input id="follow" maxlength="400" placeholder="Crafts, Rockets, Houston events"></label>
+    <label>Mute phrases for seven days<input id="muted" maxlength="400"></label>
+    <label>Morning moment<select id="moment"><option value="">Rotate styles</option><option>reflection</option><option>question</option><option>short poem</option><option value="off">Off</option></select></label>
+    <label>Book genre<select id="genre"><option value="">Use reading history</option></select></label>
+    <label>Reading mood<input id="mood" maxlength="70" placeholder="Funny, cozy, suspenseful"></label>
+    <label>AI calls per job, 0 for unlimited<input id="limit" type="number" min="0" max="1000" value="0"></label>
+    <label>Stop after reported USD per job<input id="costLimit" type="number" min="0" step="0.01" value="0"></label>
+    <p class="hint">Zero disables the threshold. Unpriced or concurrent calls may exceed it. Low limits can leave shows incomplete.</p>
+    <label><input type="checkbox" id="textOnly"> Pause new voice generation</label>
+    <button class="btn">Save show settings</button><p role="status" id="mixStatus"></p></form></details>
+    <details class="studio"><summary>Listening &amp; display</summary>
+    <label><input id="syncOn" type="checkbox"> Sync playback position across devices</label>
+    <label><input id="interrupt" type="checkbox"> Speak major traffic changes while the app is open</label>
+    <label><input id="driveFirst" type="checkbox"> Show commute before headlines</label>
+    <label><input id="larger" type="checkbox"> Larger story text</label>
+    <label>Usual one-way toll in dollars<input id="toll" type="number" min="0" max="200" step=".01" placeholder="Optional"></label></details>
+    <details class="studio" id="ops"><summary>Operations &amp; statistics</summary><div id="stats"></div></details>
+
 
     <div class="setting">
       <h3>Stories per show</h3>
@@ -206,7 +239,7 @@
     </div>
     <div class="setting">
       <h3>Voices</h3>
-      <p class="hint">Maya is voiced by Laura and Theo by Adrian, from Fish Audio’s voice library. If Fish is unavailable, the show falls back to the standard voices so it still gets built.</p>
+      <p class="hint">Maya is voiced by Laura and Theo by Adrian, from Fish Audio’s voice library. If the free voice service is unavailable, the stories remain available to read.</p>
     </div>
     <div class="setting">
       <h3>Listening speed</h3>
@@ -299,7 +332,7 @@
   <button class="car-back15" id="carSwitchEdition" type="button" hidden></button>
   <h2 class="car-title" id="carTitle"></h2>
   <div class="car-progress"><div class="car-bar" id="carBar"></div></div>
-  <p class="car-left" id="carLeft"></p>
+  <p class="car-up" id="carUp"></p><p class="car-left" id="carLeft"></p>
   <div class="car-controls">
     <button class="car-btn" id="carPrev" type="button" aria-label="Replay or previous story"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5.5v13L9 12z"/></svg></button>
     <button class="car-btn car-main" id="carPlay" type="button" aria-label="Play or pause"><svg viewBox="0 0 24 24" class="i-play"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg></button>
@@ -312,10 +345,10 @@
 <!-- ============ TABS ============ -->
 <nav class="tabs" aria-label="Sections">
   <button class="tab is-active" data-view="today" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Today</span></button>
+  <button class="tab" data-view="listen" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16V9a8 8 0 0116 0v7M4 12h4v8H4zM16 12h4v8h-4z"/></svg><span>Listen</span></button>
   <button class="tab" data-view="live" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg><span>Live</span><i class="dot" id="liveDot" hidden></i></button>
-  <button class="tab" data-view="trending" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 7-8"/><path d="M15 7h5v5"/></svg><span>Trending</span></button>
-  <button class="tab" data-view="saved" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Saved</span></button>
   <button class="tab" data-view="words" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="11" rx="4"/><path d="M8 11.5v4M6 13.5h4"/><circle cx="15.5" cy="12.5" r=".9"/><circle cx="17.5" cy="14.8" r=".9"/></svg><span>Play</span></button>
+  <button class="tab" data-view="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-2a8 6 0 0116 0v2M8 7a4 4 0 108 0a4 4 0 10-8 0"/></svg><span>You</span></button>
 </nav>
 
 <dialog id="rateDialog" class="utility-dialog" aria-labelledby="rateTitle">
@@ -330,7 +363,9 @@
   <label>Route for both drives <select id="routePolicy"><option value="default">Use show default</option><option value="fastest">Fastest, allow tolls</option><option value="avoid">Avoid tolls</option></select></label>
   <label>Parking and walking buffer <input id="commuteBuffer" type="number" min="0" max="30" inputmode="numeric" value="0"> min</label>
   <div class="drive-actions"><button class="btn btn-ghost" id="compareRoutes" type="button">Compare routes</button><button class="btn" id="trackTrip" type="button">Start trip</button><button class="btn btn-ghost" id="cancelTrip" type="button" hidden>Cancel trip</button></div>
-  <p id="routeComparison" aria-live="polite"></p>
+  <button class="link-btn" id="planRoute">Departure times &amp; route map</button>
+  <div id="planResult" aria-live="polite"></div>
+  <p id="routeComparison"  aria-live="polite"></p>
   <p id="trackerStatus" aria-live="polite"></p>
   <div id="tripHistory"></div>
 </dialog>

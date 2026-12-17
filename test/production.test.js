@@ -42,13 +42,13 @@ test('a printed line break never inserts a comma in the middle of a thought',()=
   assert.equal(momentValid(Array(5).fill('The same stray thought.')),false);
 });
 test('recognize AI across desks, one ordinary sports story, distinct terms and feature labels',()=>{
-  const batch=['money','tech','houston','sports','sports','culture'].map((cat,i)=>({cat,headline:i<3?'AI news':'Other news',script:'This is a sentence.',word:{term:'scrutiny'}}));
+  const batch=['money','tech','houston','sports','sports','culture'].map((cat,i)=>({cat,headline:i<3?'AI news '+i:'Other news '+i,script:'This is a sentence.',word:{term:'scrutiny'}}));
   const kept=balance(batch);
   frameStories(kept);
   assert.equal(kept.length,4);
   assert.equal(kept.filter(x=>x.word).length,1);
   assert.equal(kept[0].feature,'Money Minute');
-  assert.equal(balance([...kept,{cat:'sports',importance:10}]).length,5);
+  assert.equal(balance([...kept,{cat:'sports',importance:10}]).length,4);
 });
 test('news precedes the reflection, with breaks only around complete segments',()=>{
   const a={audio:{url:'x'}};

@@ -1,4 +1,4 @@
-const FAVORITE = /\b(?:Texans|Rockets|Longhorns|Houston Rockets|Texas Longhorns|Houston Texans)\b/i;
+const FAVORITE = /\b(?:Houston (?:Texans|Rockets|Astros)|Texas Longhorns|(?:Texans|Rockets|Longhorns|Astros) (?:win|lose|beat|face|fall|defeat|host|score|rally|trade|draft|vs)\b)/i;
 const MATCHUP = /\b(?:nfl|nba|mlb|nhl|wnba|mls|ncaa|scoreboard|halftime|playoffs?|kickoff|touchdowns?|game[- ]winning)\b/i;
 
 export function distinctContext(text, ...earlier) {
@@ -10,7 +10,7 @@ export function distinctContext(text, ...earlier) {
 
 export function sportsSpoiler(item) {
   const text = [item.headline, item.title, item.gist, item.script].join(' ');
-  return item.cat === 'sports' || FAVORITE.test(text) || MATCHUP.test(text);
+  return item.cat === 'sports' || FAVORITE.test(text) || /\b(?:Texans|Astros|Rockets|Longhorns)\b.{0,45}\b\d{1,3}\s*[-–]\s*\d{1,3}\b/i.test(text) || MATCHUP.test(text);
 }
 
 export function editionStories(stories, minutes, { heard = new Set(), spoilers = false } = {}) {
@@ -61,4 +61,21 @@ export function compareTrafficWithTrips(trip, records, buffer) {
   const typical = typicalCommute(records, trip.home ? 'home' : 'work', time);
   if (!typical) return null;
   return { ...typical, doorToDoor: trip.minutes + Math.max(0, Number(buffer) || 0) };
+}
+
+export function unheard(items, history, now = Date.now()) {
+  const known = history.filter(x=>x.at>now-7*86400000);
+  return items.filter(item=>!known.some(x=>
+    (item.id && x.id===item.id && x.change===(item.update?.change||'')) ||
+    (!item.update?.change && x.title && x.title===(item.headline||item.title)?.trim().toLowerCase())));
+}
+
+export function cutExtras(b, seconds, hidden) {
+  const valid = x=>x?.audio?.url && x.audio.seconds>0;
+  const clips=[];
+  const drive=b.drive;
+  if (valid(drive) && drive.audio.seconds<seconds*.45 && (!hidden||!sportsSpoiler(drive))) clips.push({...drive,title:'Weather and roads'});
+  const group=[b.spark,b.trivia,b.buzz].find(g=>g?.parts?.length && g.parts.every(x=>valid(x)&&(!hidden||!sportsSpoiler(x))) &&
+    g.parts.reduce((n,x)=>n+x.audio.seconds,0)<seconds*.28);
+  return clips.concat((group?.parts||[]).map(x=>({...x,title:group===b.spark?'Morning spark':group===b.trivia?'Trivia':'Trending'})));
 }

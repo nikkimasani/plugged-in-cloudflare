@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 
-test('failed and clear checks retry, then one delivered alert ends the checks', async (t) => {
+test('failed and clear checks retry, continue checking after delivery without repeating the same alert', async (t) => {
   const date = new Date('2026-12-07T12:15:00Z');
   t.mock.timers.enable({ apis: ['Date'], now: date });
   t.after(() => t.mock.timers.reset());
@@ -45,7 +45,7 @@ test('failed and clear checks retry, then one delivered alert ends the checks', 
   assert.deepEqual(await check(), { code: 200, ok: true, alertSent: true, audioRefreshed: true });
   t.mock.timers.tick(5 * 60e3);
   assert.deepEqual(await check(), { code: 200, ok: true, alertSent: true, audioRefreshed: true });
-  assert.equal(commute.mock.callCount(), 3);
+  assert.equal(commute.mock.callCount(), 4);
   assert.equal(runBuild.mock.callCount(), 1);
   assert.equal(notify.mock.callCount(), 1);
   assert.match(notify.mock.calls[0].arguments[1], /34 min.*13 min slower/);

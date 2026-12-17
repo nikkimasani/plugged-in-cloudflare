@@ -1,5 +1,7 @@
 // Single Vercel function that serves every /api/<name> route (same pattern as WTM).
+import { finish } from '../lib/studio.js';
 const routes = {
+  studio: () => import('../lib/handlers/studio.js'),
   briefing: () => import('../lib/handlers/briefing.js'),
   build: () => import('../lib/handlers/build.js'),
   live: () => import('../lib/handlers/live.js'),
@@ -32,5 +34,6 @@ export default async function handler(req, res) {
   if (!load) return res.status(404).json({ ok: false, error: 'Unknown API route' });
   if (req.query) { req.query.__route = name; delete req.query.route; }
   const mod = await load();
-  return mod.default(req, res);
+  try { return await mod.default(req, res); }
+  finally { await finish(req,name).catch(()=>{}); }
 }
