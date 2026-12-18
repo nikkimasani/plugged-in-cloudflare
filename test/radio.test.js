@@ -70,3 +70,13 @@ test('optional short clip processing keeps inner pauses and headroom',()=>{
   assert.ok(new DataView(result.buffer).getInt16(44+250*2,true)<32767);
   assert.equal(levelClip(new Float32Array(1000),1000),null);
 });
+import {jokeForDay} from '../experience.js';
+test('the joke is available between midnight and the new morning build',()=>{
+  const date='2026-12-18';
+  const stale={date:'2026-12-17',games:{joke:{setup:'Earlier',punchline:'Yesterday'}}};
+  assert.deepEqual(jokeForDay(stale,date,'auto').joke,dailyJoke(date));
+  assert.deepEqual(jokeForDay(null,date,'pm').joke,dailyJoke(date,true));
+  const today={...stale,date};
+  assert.deepEqual(jokeForDay(today,date,'auto').joke,stale.games.joke);
+  assert.notEqual(jokeForDay(null,date,'auto').key,jokeForDay(today,date,'auto').key);
+});

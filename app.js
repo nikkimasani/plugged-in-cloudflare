@@ -1,4 +1,4 @@
-import { levelClip, dailyJoke, jokeLine, unheard, cutExtras, arrivalRecord, compareTrafficWithTrips, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
+import { jokeForDay, levelClip, dailyJoke, jokeLine, unheard, cutExtras, arrivalRecord, compareTrafficWithTrips, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
 
 // Plugged In 2.0 — Nikki's morning news show + live feed.
 const $ = (s, el = document) => el.querySelector(s);
@@ -218,7 +218,8 @@ function renderHealth(data, requested) {
 const recheckShow = () => {
   if (document.hidden || !shownFor || Date.now() - briefingCheck < 20_000) return;
   const slot = showSlot();
-  if (slot !== shownFor || (slot.endsWith('-pm') && (edition === 'auto' || (queueEdition && !queueEdition.endsWith('-pm'))) && !pmReady) ||
+  const pendingMorning=slot.endsWith('-am') && edition!=='pm' && briefing?.date!==currentHoustonDate() && Date.now()-briefingCheck>=300000;
+  if (pendingMorning || slot !== shownFor || (slot.endsWith('-pm') && (edition === 'auto' || (queueEdition && !queueEdition.endsWith('-pm'))) && !pmReady) ||
       (edition === 'pm' && !briefing)) loadBriefing();
 };
 document.addEventListener('visibilitychange', recheckShow);
@@ -1714,12 +1715,12 @@ function strengthDots(box = 0) { return `<span class="dots-strength" aria-label=
 function renderGames() {
   // The case plays in the morning show; keep it playable in the evening too.
   const am = store.get('lastBriefing.am', null);
-  const g = {...briefing?.games,joke:showJoke()};
-  if (!g.mystery && am?.date === briefing?.date && am?.games?.mystery) g.mystery = am.games.mystery;
+  const g = {...briefing?.games,joke:currentJoke()};
+  if (briefing && !g.mystery && am?.date === briefing.date && am?.games?.mystery) g.mystery = am.games.mystery;
   const date = bkey();
   const box = $('#games');
   headlineGame();
-  if (!briefing) { box.innerHTML = ''; return; }
+  const jokeKey=jokeForDay(briefing,currentHoustonDate(),edition).key;
   const out = [];
   if (g.truths) {
     const pick = store.get(`truths.${g.truths.topic}`, null);
@@ -1732,10 +1733,12 @@ function renderGames() {
     </article>`);
   }
   if (g.joke) {
-    const shown = store.get(`joke.${date}`, false);
+    const shown = store.get(`joke.${jokeKey}`, false);
+    const location=briefing?.date===currentHoustonDate() && briefing.games?.joke && !briefing.textOnly
+      ? (g.joke.placement==='outro'?'In the closing segment':'In the opening segment') : 'Available on demand';
     out.push(`<article class="game game-joke">
       <div class="game-head"><h3>Joke of the day</h3><button class="mini-listen" type="button" id="hearJoke" aria-label="Hear the joke">${playSvg}</button></div>
-      <p class="game-q">${esc(g.joke.setup)}</p>
+      <p class="hint">${location}</p><p class="game-q">${esc(g.joke.setup)}</p>
       ${shown ? `<p class="game-a">${esc(g.joke.punchline)}</p>` : ''}<button class="btn" type="button" id="jokeShow">${shown ? 'Hide punchline' : 'Reveal punchline'}</button>
       ${g.joke.source ? `<p class="hint">From the ${esc(g.joke.source)}</p>` : ''}
     </article>`);
@@ -1771,7 +1774,7 @@ function renderGames() {
   $('#wpHint')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.hint = true; store.set(`word.${w.answer}`, st); renderGames(); });
   $('#wpGiveUp')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.done = true; store.set(`word.${w.answer}`, st); renderGames(); });
   if (briefing?.games?.word) loadWords();
-  $('#jokeShow')?.addEventListener('click', () => { store.set(`joke.${date}`, !store.get(`joke.${date}`, false)); renderGames(); });
+  $('#jokeShow')?.addEventListener('click', () => { store.set(`joke.${jokeKey}`, !store.get(`joke.${jokeKey}`, false)); renderGames(); });
   $('#riddleShow')?.addEventListener('click', () => { store.set(`riddle.${date}`, !store.get(`riddle.${date}`, false)); renderGames(); });
   $$('.game-trivia .opt').forEach((b) => b.addEventListener('click', () => {
     const st = store.get(`trivia.${date}`, { i: 0, score: 0, done: false, picks: [] });
@@ -2091,9 +2094,9 @@ function radioRow(root,title,caption,action) {
 }
 function digest(){
   const root=$('#freshList');
-  $('#dailyLaugh').hidden=true; // the joke lives in the show and the Play tab
-  if(briefing && $('#jokeQuestion').textContent!==showJoke().setup){
-    $('#jokeQuestion').textContent=showJoke().setup;
+  $('#dailyLaugh').hidden=!store.get('showDailyJoke',false);
+  if($('#jokeQuestion').textContent!==currentJoke().setup){
+    $('#jokeQuestion').textContent=currentJoke().setup;
     $('#answerText').hidden=true;$('#revealDaily').textContent='Reveal punchline';
   }
   root.replaceChildren();
@@ -2118,6 +2121,10 @@ function radioLibrary() {
     });
   }
   const stories=visibleStories(briefing?.stories);
+  if(briefing?.games?.joke){
+    const closing=briefing.games.joke.placement==='outro';
+    radioRow(root,'Hear the joke',closing?'From the closing segment':'From the opening segment',()=>readAloud(jokeLine(showJoke())));
+  }
   if(stories.length){
     heading('In this show');
     stories.forEach(s=>radioRow(root,s.headline,[s.catLabel,heardSet().has(s.id)?'Heard':'',s.audio?.seconds?Math.ceil(s.audio.seconds/60)+' min':'Read'].filter(Boolean).join(' · '),()=>s.audio?.url?listenTo(s.id):openReader(s)));
@@ -2152,7 +2159,8 @@ function renderEpisodeCard(){
   const play=document.createElement('button');
   play.type='button';play.className='episode-play';play.setAttribute('aria-label','Play the full episode');
   play.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
-  play.disabled=!(briefing.full?.url&&!spoilersHidden());play.onclick=()=>startBriefing();
+  play.disabled=briefing.textOnly || (!briefing.full?.url && !count);
+  play.onclick=()=>startBriefing();
   const text=document.createElement('div');
   const h=document.createElement('p');h.className='episode-title';h.textContent=pm?'Drive home':'Morning show';
   const m=document.createElement('p');m.className='episode-meta';
@@ -2303,13 +2311,14 @@ function plotRoute(root,trip){
 for(const id of ['commuteDirection','routePolicy']) $('#'+id).addEventListener('change',()=>$('#planResult').replaceChildren());
 
 function displayPrefs(){
+  digest();
   document.body.classList.toggle('larger',store.get('larger',false));
   const target=store.get('driveFirst',false)?$('#bubbles'):$('#headlineBackup');
   const ids=['editionSeg','drive'];
   const actions=$('#leavingNow').parentElement;
   target.before(...ids.map(id=>$('#'+id)),actions,$('#offlineState'),$('#digest'));
 }
-for(const id of ['larger','driveFirst','interrupt','syncOn','toll','levelAudio']){
+for(const id of ['larger','driveFirst','interrupt','syncOn','toll','levelAudio','showDailyJoke']){
   const el=$('#'+id),prop=id==='toll'?'value':'checked';
   el[prop]=store.get(id,id==='toll'?'':false);
   el.onchange=()=>{store.set(id,el[prop]);displayPrefs();};
@@ -2399,9 +2408,10 @@ function headlineGame(){
 function showJoke(){
   return dailyJoke(briefing?.date||currentHoustonDate(),briefing?.edition==='pm',briefing?.games?.joke);
 }
+function currentJoke(){return jokeForDay(briefing,currentHoustonDate(),edition).joke;}
 function revealDaily(){
   const answer=$('#answerText');
-  answer.textContent=showJoke().punchline;
+  answer.textContent=currentJoke().punchline;
   answer.hidden=!answer.hidden;
   $('#revealDaily').textContent=answer.hidden?'Reveal punchline':'Hide punchline';
 }
@@ -2414,7 +2424,7 @@ async function readAloud(text){
   if(r?.url) playSingle({id:'bonus',url:r.url,title:'Plugged In',kicker:'On demand'});
   else toast('Audio unavailable. Open the text instead.');
 }
-function tellJoke(){return readAloud(jokeLine(showJoke()));}
+function tellJoke(){return readAloud(jokeLine(currentJoke()));}
 function headlineText(){
   const cats=new Set();
   const list=unheard(visibleStories(briefing?.sourceHeadlines||[]),store.get('heardLog',[]))

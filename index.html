@@ -89,7 +89,7 @@
 
     <details class="studio" id="digest" hidden><summary>Since you last listened</summary><div id="freshList"></div></details>
     <button type="button" class="btn" id="headlineBackup" hidden>Listen to publisher headlines</button>
-    <section class="studio" id="dailyLaugh" hidden data-retired><h3>Joke of the day</h3><p id="jokeQuestion"></p>
+    <section class="studio" id="dailyLaugh" hidden><h3>Joke of the day</h3><p id="jokeQuestion"></p>
     <p id="answerText" hidden></p><div class="drive-actions"><button class="btn btn-ghost" id="revealDaily">Reveal punchline</button><button class="link-btn" id="playDaily">Hear joke</button></div></section>
     <div id="nextGames"   class="next-games" hidden></div>
     <div id="sparkWrap"></div>
@@ -198,7 +198,8 @@
     <button class="btn">Save show settings</button><p role="status" id="mixStatus"></p></form></details>
     <details class="studio"><summary>Listening &amp; display</summary>
     <label><input id="syncOn" type="checkbox"> Sync playback position across devices</label>
-    <label><input id="levelAudio" type="checkbox"> Level volume and trim silence on upcoming short-show clips</label>
+    <label><input id="showDailyJoke" type="checkbox"> Show the daily joke on Today, too</label>
+    <label><input id="levelAudio"  type="checkbox"> Level volume and trim silence on upcoming short-show clips</label>
     <p class="hint">Processes one clip ahead on this device. Full episode files stay unchanged.</p>
     <label><input id="interrupt"  type="checkbox"> Speak major traffic changes while the app is open</label>
     <label><input id="driveFirst" type="checkbox"> Show commute before headlines</label>

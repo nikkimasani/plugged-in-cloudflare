@@ -148,3 +148,11 @@ export function levelClip(samples,rate) {
   for(let i=start;i<end;i++) wav.setInt16(44+(i-start)*2,Math.round(samples[i]*gain*32767),true);
   return {buffer:wav.buffer,offset:start/rate};
 }
+
+// An old episode may still be playable before today's scheduled build.
+export function jokeForDay(episode, today, requested) {
+  const current = episode?.date === today;
+  const pm = current ? episode.edition === 'pm' : requested === 'pm';
+  const joke = dailyJoke(today, pm, current ? episode.games?.joke : null);
+  return {joke, key: today+(pm?'-pm':'')+'.'+joke.setup};
+}
