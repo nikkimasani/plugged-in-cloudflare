@@ -42,19 +42,31 @@ if(typeof self!=='undefined')self.onmessage=async({data})=>{
           if(typeof Encoder!=='function')throw Error('MP3 encoder missing');
           // Load the two official voice embeddings from the pinned npm release.
           const voices=await caches.open('kokoro-voices');
+          const embeddings=new Map();
           for(const id of ['af_heart','am_michael']){
             const path='https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/'+id+'.bin';
             const existing=await voices.match(path);
-            if(existing && (await existing.arrayBuffer()).byteLength===522240)continue;
-            try{
-              const r=await fetch('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/voices/'+id+'.bin');
-              if(r.ok){
-                const buf=await r.arrayBuffer();
-                if(buf.byteLength===522240)await voices.put(path,new Response(buf));
-              }
-            }catch{/* Kokoro can fetch the model's own embedding. */}
+            let buf=existing && await existing.arrayBuffer();
+            for(const url of ['https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/voices/'+id+'.bin',path]){
+              if(buf?.byteLength===522240)break;
+              const r=await fetch(url).catch(()=>null);
+              if(r?.ok)buf=await r.arrayBuffer();
+            }
+            if(buf?.byteLength!==522240)throw Error('Could not load the '+id+' voice.');
+            embeddings.set(id,new Float32Array(buf));
+            if(!existing)await voices.put(path,new Response(buf)).catch(()=>{});
           }
           model=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm'});
+          // esm.sh exposes a stub Node filesystem in a browser. Supply the
+          // length-specific speaker vector directly to the on-device model.
+          model.generate_from_ids=async (ids,{voice,speed=1})=>{
+            const row=Math.min(509,Math.max(0,ids.dims.at(-1)-2));
+            const vector=embeddings.get(voice).slice(row*256,(row+1)*256);
+            const Tensor=Object.getPrototypeOf(ids).constructor;
+            const result=await model.model({input_ids:ids,style:new Tensor('float32',vector,[1,256]),
+              speed:new Tensor('float32',new Float32Array([speed]),[1])});
+            return {audio:result.waveform.data,sampling_rate:24000};
+          };
         }
         self.postMessage({status:'Making clip '+(i+1)+' of '+data.length+'…'});
         blob=await encode(clip.script,voice,model,Encoder);
