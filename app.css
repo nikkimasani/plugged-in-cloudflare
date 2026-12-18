@@ -716,3 +716,11 @@ body.larger :is(.r-text,.radio-row,.drive-meta,.drive-wx,.feat p){font-size:19px
 #prep p,#challenge p,#meterReadout{line-height:1.5;margin:7px 0;font-size:14px}
 #specials,#weekList,#recordings,#deepDive{overflow-wrap:anywhere;min-width:0}
 #deepDive .radio-row:disabled,#challenge .radio-row:disabled{opacity:1}
+
+/* Today stays focused: show, drive, ideas, stories. Repeats and status text are retired. */
+#discover,#offlineState,#digest,#dailyLaugh,#sourceHeadlines,#windDown,#readiness,#challenge,#headlineGame{display:none!important}
+.tool-block{padding:14px 0;border-bottom:1px solid var(--line)}
+.tool-block:last-child{border-bottom:0}
+.tool-block .hint{margin:2px 0 10px!important;color:var(--muted);font-size:13px}
+.tool-block .drive-actions{margin:8px 0 0}
+.tool-block #recordings:empty::after{content:'Nothing saved yet.';color:var(--muted);font-size:13px}

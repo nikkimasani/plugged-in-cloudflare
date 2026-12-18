@@ -1,3 +1,4 @@
+import {RIDDLES,MYSTERIES} from '../lib/game-bank.js';
 import {catalog} from '../lib/reading.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,5 +53,6 @@ test('730 editions have fresh games, paired greetings and closing payoffs',async
     assert.ok(streak<=2);
   }
   console.log('Distinct rotations',values.map(v=>v.size));
-  [500,730,700,200,150].forEach((n,k)=>assert.ok(values[k].size>=n));
+  // Riddles and murder mysteries now come from hand-picked banks, so they cycle.
+  [500,730,RIDDLES.length,MYSTERIES.length,150].forEach((n,k)=>assert.ok(values[k].size>=n));
 });

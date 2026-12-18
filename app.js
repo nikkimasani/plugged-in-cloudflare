@@ -1031,7 +1031,8 @@ setInterval(() => { if (document.visibilityState === 'visible') loadTicker(); },
 let cutRequest = 0;
 const speakText = async text=>({ok:true,url:deviceURL(text)});
 function renderListeningLength() {
-  const length = store.get('listeningLength', 'full');
+  let length = store.get('listeningLength', 'full');
+  if (!['5', '15', 'full'].includes(String(length))) { length = 'full'; store.set('listeningLength', length); }
   $$('#lengthSeg button').forEach((button) => {
     const active = button.dataset.length === length;
     button.classList.toggle('is-on', active);
@@ -1517,7 +1518,8 @@ function applySpeed() { audio.playbackRate = speed; $('#pcSpeed').textContent = 
 $('#pcSpeed').addEventListener('click', () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; store.set('speed', speed); applySpeed(); });
 $('#playDrive').addEventListener('click', () => {
   if (['briefing', 'cut'].includes(queueKind) && queueEdition === bkey() && !audio.paused) { audio.pause(); return; }
-  const length = store.get('listeningLength', 'full');
+  let length = store.get('listeningLength', 'full');
+  if (!['5', '15', 'full'].includes(String(length))) { length = 'full'; store.set('listeningLength', length); }
   if (length !== 'full' || spoilersHidden()) { playCut(length, { resume: true }); return; }
   const p = resumable();
   const index=p?buildQueue().findIndex(x=>x.id===p.id):-1;
@@ -1748,9 +1750,10 @@ function renderGames() {
     g.challenge={claim:g.truths.statements[i],answer:i!==g.truths.lie,why:i===g.truths.lie?g.truths.explain:g.truths.statements[i],
       a:'pick the road trip playlist',b:'pick every snack stop',theo:'Snacks. You can’t skip the good stops.',maya:'Playlist. Everybody gets one request.'};
   }
-  renderChallenge(g,date);
+  // Play keeps it simple: joke, riddle, five-letter word, mystery and Words.
+  g.truths = null; g.trivia = null;
+  $('#challenge').hidden = true; $('#headlineGame').hidden = true;
   const box = $('#games');
-  headlineGame();
   const jokeKey=jokeForDay(briefing,currentHoustonDate(),edition).key;
   const out = [];
   if (g.truths) {
@@ -1901,7 +1904,7 @@ function mysteryCard(m, date) {
   const verdict = solved ? `<div class="verdict ${pick === m.culprit ? 'win' : ''}"><strong>${pick == null ? 'The answer' : pick === m.culprit ? 'You cracked it.' : 'Not this time.'}</strong><p>${esc(m.type === 'case' ? m.solution || m.reveal : m.reveal)}</p>${m.tell ? `<p class="verdict-tell"><b>The giveaway:</b> ${esc(m.tell)}</p>` : ''}</div>`
     : `<p class="hint">${pick != null ? 'Accusation locked in. The reveal comes on the last day.' : m.type === 'case' ? 'Pick who you think did it. You can change your mind until the reveal.' : 'Pick who did it to see the answer.'}</p>`;
   return `<article class="game game-case">
-    <div class="game-head"><h3>${m.type === 'case' ? 'The case' : 'Two-minute mystery'}</h3><button class="mini-listen" type="button" data-listen="mystery" aria-label="Hear it in the show">${playSvg}</button></div>
+    <div class="game-head"><h3>${m.type === 'case' ? 'The case' : m.murder ? 'Murder mystery' : 'Two-minute mystery'}</h3><button class="mini-listen" type="button" data-listen="mystery" aria-label="Hear it in the show">${playSvg}</button></div>
     <h4 class="case-title">${esc(m.title)}</h4>
     ${m.type === 'case' ? `<div class="case-days">${Array.from({ length: m.days }, (_, i) => `<i class="${i < m.day ? 'on' : ''}"></i>`).join('')}<span>Day ${m.day} of ${m.days}</span></div><p class="case-setting">${esc(m.victim)}</p>` : ''}
     ${chapters}
@@ -1913,7 +1916,10 @@ function mysteryCard(m, date) {
 
 function renderWords() {
   renderGames();
-  const words = store.get('words', []);
+  // Everyday words picked up from the old dictionary matcher don't belong here.
+  let words = store.get('words', []);
+  const kept = words.filter((w) => !/^Webster’s historical definition/.test(w.definition || ''));
+  if (kept.length !== words.length) { words = kept; store.set('words', kept); }
   const due = dueWords(words).length;
   const mastered = words.filter((w) => (w.box || 0) >= 5).length;
   $('#wordsCount').textContent = `${words.length} collected${mastered ? `, ${mastered} mastered` : ''}`;
@@ -2161,10 +2167,6 @@ function radioLibrary() {
     });
   }
   const stories=visibleStories(briefing?.stories);
-  if(briefing?.games?.joke){
-    const closing=briefing.games.joke.placement==='outro';
-    radioRow(root,'Hear the joke',closing?'From the closing segment':'From the opening segment',()=>readAloud(jokeLine(showJoke())));
-  }
   if(stories.length){
     heading('In this show');
     stories.forEach(s=>radioRow(root,s.headline,[s.catLabel,heardSet().has(s.id)?'Heard':'',s.audio?.seconds?Math.ceil(s.audio.seconds/60)+' min':'Read'].filter(Boolean).join(' · '),()=>s.audio?.url?listenTo(s.id):openReader(s)));

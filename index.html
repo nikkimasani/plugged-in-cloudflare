@@ -75,10 +75,6 @@
       <p class="hint" id="typicalDrive" hidden></p>
       <div class="seg drive-editions" id="lengthSeg" role="group" aria-label="Listening length">
         <button type="button" data-length="5" aria-pressed="false">5 min</button>
-        <button type="button" data-length="10" aria-pressed="false">10 min</button>
-        <button type="button" data-length="20" aria-pressed="false">20 min</button>
-        <button type="button" data-length="30" aria-pressed="false">30 min</button>
-        <button type="button" data-length="45" aria-pressed="false">45 min</button>
         <button type="button" data-length="15" aria-pressed="false">15 min</button>
         <button type="button" data-length="full" aria-pressed="true" class="is-on">Full show</button>
       </div>
@@ -89,10 +85,6 @@
         <button class="btn" id="leavingNow" type="button">Leaving now</button>
         <button class="btn btn-ghost" id="commuteOpen" type="button">Commute tracker</button>
       </div>
-    <section class="studio" id="prep"><h3 id="prepTitle">Prepare my drive</h3>
-    <p id="readiness" role="status"></p>
-    <div class="drive-actions"><button class="btn" id="prepare">Prepare my drive</button><button class="btn btn-ghost" id="offlineMP3">Make offline MP3</button></div>
-    <p id="prepareResult" class="hint" role="status"></p><progress hidden id="renderProgress"></progress><p id="renderText" class="hint"></p></section>
     <details class="studio" id="discover"><summary>Explore today</summary><div id="specials"></div></details>
     <p class="offline-state" id="offlineState"></p>
 
@@ -126,9 +118,7 @@
     </div>
     <div class="episode" id="episodeCard"></div>
     <button class="btn" id="extendShow" hidden></button>
-    <section class="studio"><h3>Downloads</h3><div id="recordings"></div></section>
-    <details class="studio"><summary>Weekly recap &amp; followed stories</summary><button class="btn" id="week">Catch me up</button><div id="weekList"></div></details>
-    <button class="btn btn-ghost" id="windDown">Wind down · 20 minutes</button>
+    <button class="btn btn-ghost" id="windDown" hidden data-retired>Wind down</button>
     <div id="library"></div>
     <details class="studio tools" id="listenTools"><summary>Listening tools</summary>
       <div class="tool-row"><div><p class="tool-name">Fit my drive</p><p class="hint">Trim today’s show to your live drive time.</p></div><button class="btn btn-small btn-ghost" id="fit">Fit</button></div>
@@ -136,6 +126,12 @@
       <div class="tool-row"><div><p class="tool-name">Saved stories</p><p class="hint">Stories you kept to read later.</p></div><button class="btn btn-small btn-ghost" data-open="saved">Open</button></div>
       <label class="tool-row"><span><span class="tool-name">Sleep timer</span><span class="hint" id="sleepStatus"></span></span><select id="sleep"><option value="0">Off</option><option value="10">10 min</option><option value="20">20 min</option><option value="45">45 min</option></select></label>
       <div class="tool-row"><div><p class="tool-name">Resume from another device</p><p class="hint">Pick up where you stopped on your other phone or computer.</p></div><button class="btn btn-small btn-ghost" id="syncResume">Resume</button></div>
+          <div class="tool-block" id="prep"><p class="tool-name" id="prepTitle">Save for offline</p><p class="hint">Get the show ready before you lose signal.</p>
+      <p id="readiness" role="status"></p>
+      <div class="drive-actions"><button class="btn" id="prepare">Prepare my drive</button><button class="btn btn-ghost" id="offlineMP3">Make offline MP3</button></div>
+      <p id="prepareResult" class="hint" role="status"></p><progress hidden id="renderProgress"></progress><p id="renderText" class="hint"></p></div>
+      <div class="tool-block"><p class="tool-name">Downloads</p><div id="recordings"></div></div>
+      <div class="tool-block"><p class="tool-name">This week</p><p class="hint">Catch up on stories you followed.</p><button class="btn btn-small btn-ghost" id="week">Catch me up</button><div id="weekList"></div></div>
     </details>
     <details class="studio tools"><summary>Past episodes</summary><label>Date <input type="date" id="archiveDate"></label>
     <select id="archiveEdition" aria-label="Show"><option value="am">Morning</option><option value="pm">Drive home</option></select>
