@@ -697,3 +697,5 @@ body.larger :is(.r-text,.radio-row,.drive-meta,.drive-wx,.feat p){font-size:19px
 .tool-row .hint{color:var(--muted);font-size:13px;margin-top:2px!important}
 .tool-row .btn{flex:none}
 .tools .tool-row select{width:auto!important;margin:0!important;flex:none}
+.tools .btn-ghost{background:var(--raise);border:1px solid var(--line);min-width:84px}
+.tools select{background:var(--raise)}

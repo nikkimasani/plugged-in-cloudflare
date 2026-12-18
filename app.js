@@ -2148,7 +2148,7 @@ function renderEpisodeCard(){
   if(!briefing){ card.innerHTML='<p class="episode-meta">Today’s show isn’t ready yet.</p>'; return; }
   const count=visibleStories(briefing.stories).length;
   const mins=Math.ceil((briefing.full?.seconds||0)/60);
-  const day=new Date(briefing.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  const day=new Date(briefing.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
   const play=document.createElement('button');
   play.type='button';play.className='episode-play';play.setAttribute('aria-label','Play the full episode');
   play.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
