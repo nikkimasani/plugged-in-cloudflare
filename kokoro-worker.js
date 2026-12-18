@@ -24,7 +24,7 @@ export async function encode(text,voice,model,Encoder) {
 if(typeof self!=='undefined')self.onmessage=async({data})=>{
   try{
     const cache=await caches.open('pi-audio-v1');
-    const output=[];
+    const output=[],sizes=[];let reused=0;
     let model,Encoder;
     for(const [i,clip] of data.entries()){
       const voice=clip.host==='theo'?'am_michael':'af_heart';
@@ -72,10 +72,12 @@ if(typeof self!=='undefined')self.onmessage=async({data})=>{
         blob=await encode(clip.script,voice,model,Encoder);
         await cache.put(key,new Response(blob,{headers:{'X-Rendered':String(Date.now())}})).catch(()=>{});
       }
-      output.push(blob);
+      if(hit)reused++;
+      output.push(blob);sizes.push(blob.size);
+      self.postMessage({status:'Prepared '+(i+1)+' of '+data.length+' clips',done:i+1,total:data.length});
     }
     const keys=(await cache.keys()).filter(k=>k.url.includes('/speak/local-v1/'));
     for(const k of keys.slice(0,Math.max(0,keys.length-120)))await cache.delete(k);
-    self.postMessage({file:new Blob(output,{type:'audio/mpeg'})});
+    self.postMessage({sizes,reused,file:new Blob(output,{type:'audio/mpeg'})});
    }catch(err){self.postMessage({error:String(err?.message||err).replace(/https?:\/\/\S+/g,'asset').slice(0,160)});}
 };

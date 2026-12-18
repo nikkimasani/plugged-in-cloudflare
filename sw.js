@@ -1,6 +1,6 @@
 // Plugged In service worker: app shell offline, and today's audio served from
 // the phone (with byte ranges, which iOS needs for <audio>).
-const SHELL = 'pi-shell-v51';
+const SHELL = 'pi-shell-v52';
 const AUDIO = 'pi-audio-v1';
 const SHELL_FILES = ['/', '/app.js', '/device-player.js', '/kokoro-worker.js', '/experience.js', '/app.css', '/manifest.webmanifest', '/words5.json', '/icons/logo.svg', '/icons/icon-192.png', '/icons/icon-512.png', ...['top', 'politics', 'houston', 'tech', 'money', 'culture', 'sports', 'intro', 'drive', 'lightning', 'outro'].map((a) => `/icons/art/${a}.jpg`)];
 
@@ -8,7 +8,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => ![SHELL, AUDIO].includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('pi-shell-') && k!==SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 async function rangeResponse(cached, rangeHeader) {

@@ -21,6 +21,7 @@ const HOST = { maya: 'Maya', theo: 'Theo' };
 const storyCardContext = (story) => distinctContext(story.update?.change || story.gist, story.headline);
 
 let briefing = null;
+let localWorker;
 let queue = [];
 let qIndex = 0;
 let queueKind = null;
@@ -40,7 +41,7 @@ async function api(path, { method = 'GET', json: body, quiet = false, passcode }
   const key = passcode ?? store.get('key', '');
   if (key) headers['x-pi-key'] = key;
   if (body !== undefined) headers['content-type'] = 'application/json';
-  const r = await fetch(path, { method, headers, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await appRequest(path, { method, headers, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
   const d = await r.json().catch(() => ({ ok: false, error: 'Unexpected response' }));
   if (r.status === 401 && d.locked && !quiet) askPasscode();
   return d;
@@ -127,6 +128,7 @@ function showView(name) {
   if (name !== 'settings') store.set('view', name);
   window.scrollTo(0, 0);
   if (name === 'listen') radioLibrary();
+  if (name === 'settings') usagePanel();
   if (name === 'live') loadLive();
   if (name === 'trending') { renderReddit(); loadLive(); }
   if (name === 'today') fitSpark();
@@ -167,7 +169,7 @@ async function loadBriefing() {
   if (!briefing) $('#featured').innerHTML = '<div class="feat skeleton"></div>';
   let data = null;
   try {
-    const r = await fetch(`/api/briefing?edition=${requested}`, { cache: 'no-store' });
+    const r = await appRequest(`/api/briefing?edition=${requested}`, { cache: 'no-store' });
     if (!r.ok) throw new Error('Briefing unavailable');
     data = await r.json();
     if (data.briefing) {
@@ -236,7 +238,7 @@ function markHeard(id, key = bkey()) {
   const history=store.get('heardLog',[]).filter(x=>x.id!==id);
   store.set('heardLog',[{id,at:Date.now(),title:story?.headline?.trim().toLowerCase(),change:story?.update?.change||''},...history].slice(0,400));
   digest();
-  freeReport(briefing);
+  freeReport(briefing);driveStatus();showFeatures();
   store.set(`heard.${key}`, [...h]);
   updateDriveProgress();
   renderBubbles();
@@ -264,7 +266,7 @@ function renderToday(data) {
   $('#headlineBackup').hidden=!b || b.stories.length>0;
   $('#view-today').dataset.pm=String(b?.edition==='pm');
   digest();
-  freeReport(briefing);
+  freeReport(briefing);driveStatus();showFeatures();
   if ($('#view-listen').classList.contains('is-active')) radioLibrary();
   if (!b) {
     const evening = data.waitingForEvening;
@@ -632,6 +634,7 @@ function openReader(s) {
     <div class="r-text">${String(s.full || '').split(/\n+/).filter(Boolean).map((p) => `<p>${highlightWord(p, w?.term)}</p>`).join('')}</div>
     ${s.whyToday || s.whyItMatters ? `<div class="r-why"><b>${s.whyToday ? 'Why it matters today' : 'Why it matters'}</b>${esc(s.whyToday || s.whyItMatters)}</div>` : ''}
     ${w ? `<div class="r-word"><b>Level-up word</b><div class="t">${esc(w.term)}</div><p>${esc(w.definition)}</p></div>` : ''}
+    <details class="studio"><summary>Tell me more</summary><div id="deepDive"></div><button class="btn" id="trackStory">Follow story</button></details>
     <p class="r-sources">Sources: ${src}</p>
     <div class="drive-actions story-feedback">
       <button class="btn btn-ghost" id="alreadyHeard" type="button">Already heard it</button>
@@ -641,7 +644,7 @@ function openReader(s) {
     </div>
     <details class="studio"><summary>Why this story?</summary><p>${esc(s.feature||s.catLabel||CAT_LABEL[s.cat]||'News')} · ${s.sources?.length||0} sources${s.update?' · Follow-up':''}${s.importance?' · Editorial priority '+esc(s.importance)+'/10':''}</p><button class="link-btn" id="tuneTopic">Follow or mute a topic</button></details>
     <div id="storyReview"  aria-live="polite"></div>`;
-  bindStoryFeedback(s);
+  bindStoryFeedback(s);moreCoverage(s);
   $('#tuneTopic').onclick=()=>{closeReader();showView('settings');$('#mixPanel').open=true;$('#follow').focus();};
   $('#lostBtn').addEventListener('click', (e) => { const box = $('#rSimple'); box.hidden = !box.hidden; e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); });
   $('#readerSave').classList.toggle('on', isSaved(s.id));
@@ -992,7 +995,7 @@ function renderGameDay(games) {
 $('#gameDay')?.addEventListener('click', () => $('#ticker')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
 async function loadTicker() {
   try {
-    const d = await (await fetch('/api/ticker', { cache: 'no-store' })).json();
+    const d = await (await appRequest('/api/ticker', { cache: 'no-store' })).json();
     if (!d.ok) return;
     const hide = spoilersHidden();
     const all = [...d.games].sort((a, b) => Number(isUT(b)) - Number(isUT(a)));
@@ -1051,7 +1054,20 @@ async function playCut(length, { resume = false } = {}) {
   const hidden = spoilersHidden();
   const variant = `cut.${length}.${hidden ? 'hidden' : 'all'}`;
   const p = resume && playbackProgress(selectedEdition, variant);
+  if(length==='full' && hidden && briefing.freeMode){
+    const safe=buildQueue().filter(q=>q.group!=='scoreboard' && q.kicker!=='Handoff' && !sportsSpoiler(findStory(q.storyId)||{script:q.url,title:q.title}));
+    if(!safe.length)return toast('No spoiler-free audio available.');
+    savePlayback();audio.pause();queue=safe;queueKind='cut';queueEdition=selectedEdition;queueVariant=variant;fullMode=false;
+    const index=p?safe.findIndex(q=>q.id===p.id):-1;
+    return playAt(Math.max(0,index),index>=0?Math.max(0,p.time-3):0);
+  }
   const extras = cutExtras(briefing,length==='full'?3600:Number(length)*60*speed,hidden);
+  if(length!=='full'&&+length<=10)extras.splice(0,extras.length,...extras.filter(x=>x.id==='drive'));
+  if(+length>=20)for(const group of [briefing.spark,briefing.trivia,briefing.mystery,briefing.buzz]){
+    if(!group?.parts?.length||group.parts.some(x=>!x.audio?.url||extras.some(y=>y.id===x.id)||(hidden&&sportsSpoiler(x))))continue;
+    if([...extras,...group.parts].reduce((n,x)=>n+x.audio.seconds,0)<Number(length)*60*speed*.48)
+      extras.push(...group.parts.map(x=>({...x,title:cap(group.id)})));
+  }
   const extraTime = extras.reduce((n,x)=>n+x.audio.seconds,0);
   const previouslySelected = p?.clips?.map((id) => briefing.stories.find((story) => story.id === id))
     .filter((story) => story?.audio?.url && (!hidden || !sportsSpoiler(story)));
@@ -1220,7 +1236,7 @@ function renderTraffic() {
 
 async function loadTraffic() {
   const dir = trafficWindow();
-  const request = ++trafficRequest;
+  driveStatus();const request = ++trafficRequest;
   if (!dir) { liveTraffic = null; renderTraffic(); return; }
   const d = await api(`/api/commute${dir === 'home' ? '?dir=home' : ''}`, { quiet: true }).catch(() => null);
   if (request !== trafficRequest || dir !== trafficWindow()) return;
@@ -1566,7 +1582,7 @@ function renderNowWeather() {
 async function loadNowWeather() {
   if (nowWx && Date.now() - (nowWx.fetchedAt || 0) < 10 * 60e3) { renderNowWeather(); return; }
   try {
-    const r = await fetch('/api/weather'); const d = await r.json();
+    const r = await appRequest('/api/weather'); const d = await r.json();
     if (d.ok) { nowWx = { ...d, fetchedAt: Date.now() }; store.set('nowWx', nowWx); renderNowWeather(); }
   } catch {}
 }
@@ -1580,7 +1596,8 @@ async function cacheAudio(manual = false) {
   const urls = [...new Set(buildQueue().map((s) => s.url).filter(u=>!localSource(u)))];
   if(!urls.length && briefing.freeMode){$('#offlineState').textContent='Device edition · Scripts use installed voices. Make an MP3 in AI & usage for a separate file.';return;}
   if(!urls.length){$('#offlineState').textContent='No audio available to download.';return;}
-  const editionKey=bkey();
+  const editionKey=bkey(),hidden=spoilersHidden();
+  $('#offlineMP3').textContent='Cancel recording';
   const el = $('#offlineState');
   try {
     const cache = await caches.open('pi-audio-v1');
@@ -1689,7 +1706,7 @@ async function speakItem(it, btn) {
 $('#liveRefresh').addEventListener('click', () => loadLive(true));
 async function checkLiveDot() {
   try {
-    const r = await fetch('/api/live', { cache: 'no-store' }); const d = await r.json();
+    const r = await appRequest('/api/live', { cache: 'no-store' }); const d = await r.json();
     if (d.ok) { live = d; store.set('liveCache', d); renderReddit(); const seen = store.get('liveSeen', 0); $('#liveDot').hidden = !(seen && d.items.some((it) => Date.parse(it.published) > seen)); }
   } catch {}
 }
@@ -1724,12 +1741,13 @@ function renderGames() {
   const g = {...briefing?.games,joke:currentJoke()};
   if (briefing && !g.mystery && am?.date === briefing.date && am?.games?.mystery) g.mystery = am.games.mystery;
   const date = bkey();
+  renderChallenge(g,date);
   const box = $('#games');
   headlineGame();
   const jokeKey=jokeForDay(briefing,currentHoustonDate(),edition).key;
   const out = [];
   if (g.truths) {
-    const pick = store.get(`truths.${g.truths.topic}`, null);
+    const pick = store.get(`truths.${date}.${g.truths.topic}`, null);
     out.push(`<article class="game game-truths">
       <div class="game-head"><h3>Two truths and a lie</h3></div>
       <p class="game-q">${esc(g.truths.topic)}</p>
@@ -1775,10 +1793,10 @@ function renderGames() {
   if (g.mystery) out.push(mysteryCard(g.mystery, date));
   box.innerHTML = out.join('');
 
-  $$('[data-tt]').forEach((b) => b.addEventListener('click', () => { store.set(`truths.${briefing.games.truths.topic}`, Number(b.dataset.tt)); renderGames(); }));
+  $$('[data-tt]').forEach((b) => b.addEventListener('click', () => { store.set(`truths.${date}.${briefing.games.truths.topic}`, Number(b.dataset.tt)); renderGames(); }));
   $$('[data-wk]').forEach((b) => b.addEventListener('click', () => wordKey(b.dataset.wk)));
-  $('#wpHint')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.hint = true; store.set(`word.${w.answer}`, st); renderGames(); });
-  $('#wpGiveUp')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.done = true; store.set(`word.${w.answer}`, st); renderGames(); });
+  $('#wpHint')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.hint = true; store.set(`word.${bkey()}.${w.answer}`, st); renderGames(); });
+  $('#wpGiveUp')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.done = true; store.set(`word.${bkey()}.${w.answer}`, st); renderGames(); });
   if (briefing?.games?.word) loadWords();
   $('#jokeShow')?.addEventListener('click', () => { store.set(`joke.${jokeKey}`, !store.get(`joke.${jokeKey}`, false)); renderGames(); });
   $('#riddleShow')?.addEventListener('click', () => { store.set(`riddle.${date}`, !store.get(`riddle.${date}`, false)); renderGames(); });
@@ -1807,7 +1825,7 @@ function scoreGuess(guess, answer) {
   for (let i = 0; i < 5; i++) if (res[i] !== 'hit' && left[guess[i]]) { res[i] = 'near'; left[guess[i]]--; }
   return res;
 }
-const wordState = (w) => store.get(`word.${w.answer}`, { guesses: [], cur: '', hint: false, done: false });
+const wordState = (w) => store.get(`word.${bkey()}.${w.answer}`, { guesses: [], cur: '', hint: false, done: false });
 function wordCard(w) {
   const st = wordState(w);
   const won = st.guesses.includes(w.answer);
@@ -1841,7 +1859,7 @@ async function wordKey(k) {
     st.guesses.push(st.cur); st.cur = '';
     if (st.guesses.includes(w.answer) || st.guesses.length >= 6) st.done = true;
   } else if (/^[a-z]$/.test(k) && st.cur.length < 5) st.cur += k;
-  store.set(`word.${w.answer}`, st); renderGames();
+  store.set(`word.${bkey()}.${w.answer}`, st); renderGames();
 }
 document.addEventListener('keydown', (e) => {
   if (!$('.game-word') || e.metaKey || e.ctrlKey || e.altKey || /input|textarea/i.test(document.activeElement?.tagName || '') || $('dialog[open]')) return;
@@ -1963,7 +1981,7 @@ async function savePrefs(patch) {
   } catch { toast('That setting didn’t save. Try again.'); }
 }
 async function loadPrefs() {
-  try { const d = await (await fetch('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('routePolicy', d.prefs.routePolicy || 'default'); store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); store.set('homeTime', d.prefs.homeTime || '17:00'); store.set('pmShow', d.prefs.pmShow !== false); renderSettings(); } } catch {}
+  try { const d = await (await appRequest('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('routePolicy', d.prefs.routePolicy || 'default'); store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); store.set('homeTime', d.prefs.homeTime || '17:00'); store.set('pmShow', d.prefs.pmShow !== false); renderSettings(); } } catch {}
 }
 $('#hideScores').addEventListener('change', (event) => {
   store.set('hideScores', event.currentTarget.checked);
@@ -1999,7 +2017,7 @@ async function renderAlerts() {
   msg.textContent = sub ? 'On. You’ll get a notification when each show is ready, and if something’s wrong with it.' : 'Off. Turn these on to hear when your show is ready.';
   // If the server lost this phone, quietly sign it back up.
   if (sub && store.get('key', '')) {
-    const info = await fetch('/api/push', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+    const info = await appRequest('/api/push', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
     if (info?.ok && info.devices === 0) api('/api/push', { method: 'POST', json: { subscription: sub.toJSON() }, quiet: true }).catch(() => {});
   }
 }
@@ -2010,7 +2028,7 @@ $('#alertsBtn').addEventListener('click', async () => {
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') { toast('Notifications are blocked. Allow them in Settings → Notifications → Plugged In.'); return; }
   try {
-    const { publicKey } = await (await fetch('/api/push', { cache: 'no-store' })).json();
+    const { publicKey } = await (await appRequest('/api/push', { cache: 'no-store' })).json();
     if (!publicKey) throw new Error('Alerts aren’t set up on the server yet.');
     const reg = await navigator.serviceWorker.ready;
     const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
@@ -2025,10 +2043,11 @@ $('#pmShow').addEventListener('change', (e) => { store.set('pmShow', e.target.ch
 $('#autoOffline').addEventListener('change', (e) => store.set('autoOffline', e.target.checked));
 $('#downloadNow').addEventListener('click', () => cacheAudio(true));
 async function buildNow(btn) {
-  btn.disabled = true; $('#buildMsg').textContent = 'Building today’s show. This takes about seven minutes. It keeps going even if you close the app.';
+  btn.disabled = true; $('#buildMsg').textContent = 'Checking publisher reports and preparing the morning show…';
   try {
     const d = await api('/api/build', { method: 'POST', json: { mode: 'full', count: store.get('count', 14) } });
     if (!d.ok) throw new Error(d.locked ? 'Enter your passcode, then try again.' : d.error);
+    if(d.retained){$('#buildMsg').textContent=d.retained;toast(d.retained);await loadBriefing();return;}
     $('#buildMsg').textContent = `Built: ${d.stories} stories, ${mins(d.totalSeconds)} minutes.`;
     toast('Today’s show is ready'); store.set(progressKey(currentHoustonDate()), null);
     await loadBriefing(); showView('today');
@@ -2100,7 +2119,7 @@ function radioRow(root,title,caption,action) {
 }
 function digest(){
   const root=$('#freshList');
-  $('#dailyLaugh').hidden=!store.get('showDailyJoke',false);
+  $('#dailyLaugh').hidden=!store.get('showDailyJoke',true);
   if($('#jokeQuestion').textContent!==currentJoke().setup){
     $('#jokeQuestion').textContent=currentJoke().setup;
     $('#answerText').hidden=true;$('#revealDaily').textContent='Reveal punchline';
@@ -2113,7 +2132,7 @@ function digest(){
   fresh.forEach(s=>radioRow(root,s.headline,s.update?.change||s.catLabel,()=>openReader(s)));
 }
 function radioLibrary() {
-  const root=$('#library');
+  listRecordings();const root=$('#library');
   root.replaceChildren();
   const heading=text=>{const h=document.createElement('h2');h.textContent=text;root.append(h);};
   renderEpisodeCard();
@@ -2319,7 +2338,7 @@ for(const id of ['commuteDirection','routePolicy']) $('#'+id).addEventListener('
 
 function displayPrefs(){
   digest();
-  freeReport(briefing);
+  freeReport(briefing);driveStatus();showFeatures();
   document.body.classList.toggle('larger',store.get('larger',false));
   const target=store.get('driveFirst',false)?$('#bubbles'):$('#headlineBackup');
   const ids=['editionSeg','drive'];
@@ -2328,22 +2347,22 @@ function displayPrefs(){
 }
 for(const id of ['larger','driveFirst','interrupt','syncOn','toll','levelAudio','showDailyJoke']){
   const el=$('#'+id),prop=id==='toll'?'value':'checked';
-  el[prop]=store.get(id,id==='toll'?'':false);
+  el[prop]=store.get(id,id==='toll'?'':id==='showDailyJoke');
   el.onchange=()=>{store.set(id,el[prop]);displayPrefs();};
 }
 displayPrefs();
-const defaultMix={top:25,houston:15,tech:20,politics:5,money:10,culture:15,sports:10};
-for(const genre of ['contemporary fiction','romance','speculative fiction','mystery','memoir','poetry','historical fiction']) $('#genre').add(new Option(genre,genre));
+const defaultMix={top:20,houston:20,tech:15,politics:5,money:10,culture:10,sports:10,science:5,good:5};
+for(const genre of ['contemporary fiction','romance','speculative fiction','mystery','memoir','poetry','historical fiction','nonfiction']) $('#genre').add(new Option(genre,genre));
 function fillMix(profile){
   $('#weights').innerHTML=Object.entries(defaultMix).map(([id,weight])=>{
     const v=Number(profile.mix?.[id]??weight);
-    return `<label>${CAT_LABEL[id]}<input type="range" data-weight="${id}" min="0" max="50" step="1" value="${v}"><output>${v}</output></label>`;
+    return `<label>${CAT_LABEL[id]||({good:'Good news',science:'Science'})[id]}<input type="range" data-weight="${id}" min="0" max="50" step="1" value="${v}"><output>${v}</output></label>`;
   }).join('');
   $$('[data-weight]').forEach(el=>el.oninput=()=>el.nextElementSibling.value=el.value);
   $('#follow').value=(profile.follow||[]).join(', ');
   $('#muted').value=(profile.muted||[]).filter(m=>m.until>Date.now()).map(m=>m.term).join(', ');
   for(const id of ['moment','genre','mood']) $('#'+id).value=profile[id]??(id.endsWith('imit')?0:'');
-  $('#textOnly').checked=!!profile.textOnly;
+  $('#showMood').value=profile.showMood||'balanced';$('#textOnly').checked=!!profile.textOnly;
 }
 fillMix(store.get('profile',{}));
 $('#mixPanel').ontoggle=async()=>{
@@ -2357,7 +2376,7 @@ $('#studioForm').onsubmit=async e=>{
   const split=id=>$('#'+id).value.split(',').map(t=>t.trim()).filter(Boolean).slice(0,20);
   const profile={mix:Object.fromEntries($$('[data-weight]').map(x=>[x.dataset.weight,+x.value])),
     follow:split('follow'),muted:split('muted').map(term=>({term,until:Date.now()+7*86400000})),
-    genre:$('#genre').value,mood:$('#mood').value,moment:$('#moment').value,
+    showMood:$('#showMood').value,genre:$('#genre').value,mood:$('#mood').value,moment:$('#moment').value,
     limit:0,costLimit:0,textOnly:$('#textOnly').checked};
   if(!Object.values(profile.mix).some(Boolean)) return toast('Keep at least one category.');
   const r=await api('/api/studio',{method:'POST',json:profile,quiet:true}).catch(()=>null);
@@ -2493,6 +2512,7 @@ function freeReport(b){
     'Free mode applies to new shows. Previous recordings stay available.';
 }
 function loadVoiceChoices(){
+  driveStatus();
   for(const id of ['mayaVoice','theoVoice']){
     const el=$('#'+id);el.replaceChildren(new Option('Automatic',''));
     for(const v of localVoices())el.add(new Option(v.name+' · '+v.lang,v.name));
@@ -2508,19 +2528,19 @@ $('#previewHosts').onclick=()=>{
     {id:'preview-theo',title:'Theo',kicker:'Voice preview',url:deviceURL('And I’m Theo. I’ve got the music and the short route home.','theo')}];
   playAt(0);
 };
-let localWorker;
 $('#makeLocal').onclick=()=>renderLocal(false);
 $('#sampleLocal').onclick=()=>renderLocal(true);
 function renderLocal(sample){
   const status=$('#localStatus'),btn=$('#makeLocal'),link=$('#localSave');
-  const stop=()=>{localWorker?.terminate();localWorker=null;btn.textContent='Make a Kokoro MP3';};
+  const stop=()=>{localWorker?.terminate();localWorker=null;$('#offlineMP3').textContent='Make offline MP3';$('#renderProgress').hidden=true;btn.textContent='Make a Kokoro MP3';};
   if(localWorker){stop();status.textContent='Stopped. Finished clips can be reused.';return;}
   if(!briefing || briefing.textOnly){status.textContent='Select a show and turn off Reading only first.';return;}
-  const editionKey=bkey();
+  const editionKey=bkey(),hidden=spoilersHidden();
+  $('#offlineMP3').textContent='Cancel recording';
   const clips=sample?[{host:'maya',script:'Good morning. You’re plugged in with Maya and Theo.'},{host:'theo',script:'Let’s take a look at your drive.'}]:[briefing.intro,briefing.drive,...visibleStories(briefing.stories).flatMap(s=>spoilersHidden()?[s]:[s,s.toss]),!spoilersHidden()&&briefing.scoreboard,
     ...[briefing.buzz,briefing.spark,briefing.trivia,briefing.mystery].flatMap(s=>s?.parts||[]),briefing.lightning,briefing.outro]
-    .filter(c=>c?.script&&(!spoilersHidden()||!sportsSpoiler(c))).map(({script,host})=>({script,host}));
-  if(!clips.length){status.textContent='No script in this edition.';return;}
+    .filter(c=>c?.script&&(!spoilersHidden()||!sportsSpoiler(c))).map(({script,host,id,headline})=>({script,host,id,headline}));
+  if(!clips.length){stop();status.textContent='No script in this edition.';return;}
   const failed=reason=>{stop();status.textContent='Rendering unavailable. '+(typeof reason==='string'?reason+' ':'')+'Use installed voices or retry on Wi-Fi.';};
   try{
     $('#renderedAudio').pause();$('#renderedAudio').hidden=true;if(link.href)URL.revokeObjectURL(link.href);
@@ -2529,11 +2549,220 @@ function renderLocal(sample){
     localWorker.onerror=failed;
     localWorker.onmessage=({data})=>{
       if(data.error)return failed(data.error);
-      if(data.status){status.textContent=data.status;return;}
+      if(data.status){status.textContent=data.status;
+        if(data.total){const bar=$('#renderProgress');bar.hidden=false;bar.max=data.total;bar.value=data.done;}
+        return;}
       stop();link.href=URL.createObjectURL(data.file);link.download='Plugged-In-'+(sample?'sample':editionKey)+'.mp3';link.hidden=false;
       const player=$('#renderedAudio');player.src=link.href;player.hidden=false;
-      status.textContent='Your recording is ready. Save it before closing this page.';
+      if(sample){status.textContent='Preview ready.';return;}
+      let pos=0;
+      const chapters=clips.map((clip,i)=>{
+        const start=pos;pos+=data.sizes[i]/8000;
+        return {id:clip.id||'clip-'+i,title:clip.headline||clip.script.slice(0,55),storyId:clip.headline?clip.id:undefined,kicker:'Offline · '+editionKey,start,end:pos};
+      });
+      status.textContent='Saving to this device…';
+      persistRecording(data.file,editionKey,chapters,hidden,data.reused).then(()=>{status.textContent='Saved in Library on this device. Use Save MP3 for a permanent copy.';})
+        .catch(()=>{status.textContent='Device storage unavailable. Use Save MP3 under You before closing.';});
     };
     localWorker.postMessage(clips);
   }catch{failed();}
+};
+
+// Track this browser's API traffic. Never persist query strings or private headers.
+function appRequest(path,options){
+  const day=currentHoustonDate(), stats=store.get('requests',{});
+  const calls=stats.day===day?stats.calls:{};
+  const name=path.split('?')[0].split('/').pop();
+  calls[name]=(calls[name]||0)+1;
+  store.set('requests',{day,calls});
+  usagePanel();
+  return fetch(path,options);
+}
+function usagePanel(){
+  const root=$('#meterReadout'),stats=store.get('requests',{}),d=briefing?.diagnostics;
+  const calls=stats.day===currentHoustonDate()?stats.calls:{};
+  const total=Object.values(calls).reduce((a,b)=>a+b,0),limit=store.get('requestLimit',150);
+  const files=store.get('recordings',[]);
+  const warning=total>=limit*.8;
+  root.textContent=[warning?'Approaching or above your request alert.':'', 'Paid AI disabled for new shows.',
+    total+' app requests today, including '+(calls.commute||0)+' traffic and '+(calls.weather||0)+' weather.',
+    d?.articleRequests!=null?'This edition · '+d.feedRequests+' feeds, '+d.articleRequests+' article lookups, '+d.reused+' stories reused.':'',
+    files.length+' local recordings · '+(files.reduce((n,f)=>n+f.bytes,0)/1e6).toFixed(1)+' MB.',
+    'Scheduled tasks include morning builds, drive checks and show repairs.'].filter(Boolean).join(' ');
+  if(warning && store.get('requestWarn')!==stats.day){store.set('requestWarn',stats.day);toast('Near your daily app request alert. See You for details.');}
+}
+$('#requestLimit').value=store.get('requestLimit',150);
+$('#requestLimit').onchange=e=>{if(e.target.valueAsNumber>0&&e.target.validity.valid){store.set('requestLimit',e.target.valueAsNumber);usagePanel();}};
+function driveStatus(){
+  usagePanel();
+  const b=briefing, pm=defaultCommute()==='home';
+  $('#prepTitle').textContent=pm?'Drive home':'Morning commute';
+  const detail=b?.stories.filter(s=>s.gist).length||0;
+  const okay=b?.date===currentHoustonDate()&&(!b.freeMode||detail>=(b.edition==='pm'?3:5)&&b.games?.joke?.punchline&&b.games?.mystery?.reveal&&b.games?.trivia?.questions?.length&&b.drive?.script&&(b.drive.wx||b.drive.trip)&&b.intro?.script&&b.outro?.script);
+  $('#readiness').textContent=!b?'Waiting for the show.':[
+    okay?(b.freeMode?'Script ready':'Show ready'):b.date===currentHoustonDate()?'Partial show':'Earlier edition',
+    detail+' detailed stories',b.textOnly?'Reading only':b.full?.url?'Recorded':localVoices().length?localVoices().length+' device voices':'No local English voice detected. Try an offline MP3',
+    b.drive?.trip?.at?'Traffic as of '+trafficTime(b.drive.trip.at)+' CT':'No traffic timestamp'
+  ].join(' · ');
+  $('#offlineMP3').disabled=!localWorker&&(!b||b.textOnly||!!b.full?.url);
+}
+$('#prepare').onclick=async e=>{
+  const btn=e.currentTarget,out=$('#prepareResult'),dir=defaultCommute();
+  btn.disabled=true;out.textContent='Checking the latest show, roads and weather…';
+  try{
+    edition=dir==='home'?'pm':'am';
+    const [route]=await Promise.all([liveCommute(dir,false,true),loadBriefing(),loadNowWeather()]);
+    const t=route?.ok&&Date.now()-Date.parse(route.trip?.at)<15*60000?route.trip:null;
+    liveTraffic={dir,trip:t,locked:!!route?.locked};renderTraffic();
+    if(!briefing||briefing.date!==currentHoustonDate()||(briefing.edition==='pm')!==(dir==='home')){out.textContent='No current show yet. Use Leaving now for the latest headlines and traffic.';return;}
+    const b=briefing,wx=nowWx?.now,minutes=Number(t?.minutes);
+    const fresh=wx&&Date.now()-nowWx.fetchedAt<15*60000;
+    const road=t&&minutes?'Traffic checked '+(t.at?trafficTime(t.at)+' Central':'just now')+'. About '+minutes+' minutes '+(dir==='home'?'home.':'to work.'):route?.locked?'Unlock live traffic first.':'No current traffic estimate.';
+    const weather=fresh&&Number.isFinite(wx.temp)&&wx.sky?'Houston now, '+wx.temp+' degrees. '+wx.sky+'.':'Current weather unavailable.';
+    if(b.freeMode&&b.drive){
+      const warnings=(b.drive.alerts||[]).map(a=>a.headline||a.event).filter(Boolean);
+      const tomorrow=b.edition==='pm'?b.drive.wx?.tomorrow?.high:null;
+      const script=[road,weather,...warnings,tomorrow!=null?'Tomorrow’s high is '+tomorrow+' degrees.':''].join(' ');
+      b.drive={...b.drive,script,trip:t,audio:undefined};
+      prepareEpisode(b);
+    }
+    const length=!minutes||minutes*speed>=b.totalSeconds/60?'full':String([45,30,20,15,10,5].find(n=>n<=minutes)||5);
+    store.set('listeningLength',length);renderListeningLength();renderDriveCard({resetMeta:true});driveStatus();
+    out.textContent=[road,weather,length==='full'?'Full show selected.':length+' minute target selected.',
+      b.full?.url?'Recorded traffic may be older.':b.textOnly?'Reading edition.':'Tap play to listen. For offline audio, make an MP3 and keep this screen open.'].join(' ');
+    if(b.full?.url)await cacheAudio(true);
+  }catch{out.textContent='Could not refresh this drive. Check Live before leaving.';}
+  finally{btn.disabled=false;}
+};
+$('#offlineMP3').onclick=()=>renderLocal(false);
+$('#renderedAudio').onplay=()=>audio.pause();
+audio.addEventListener('play',()=>$('#renderedAudio').pause());
+new MutationObserver(()=>{$('#renderText').textContent=$('#localStatus').textContent;}).observe($('#localStatus'),{childList:true,subtree:true});
+let playingFile;
+async function persistRecording(file,key,chapters,hidden,reused){
+  const url='/local-episodes/'+key+(hidden?'-safe':'')+'.mp3';
+  const db=await caches.open('pi-recordings');
+  await db.put(url,new Response(file,{headers:{'Content-Type':'audio/mpeg'}}));
+  const row={url,key,hidden,chapters,bytes:file.size,at:Date.now(),reused};
+  store.set('recordings',[row,...store.get('recordings',[]).filter(x=>x.url!==url)]);
+  if(!store.get('recordings',[]).some(x=>x.at===row.at))throw Error('Storage full');
+  listRecordings();usagePanel();
+}
+function listRecordings(){
+  const root=$('#recordings');root.replaceChildren();
+  const rows=store.get('recordings',[]);
+  if(!rows.length)root.textContent='Make a full MP3 from Today to save it on this device.';
+  for(const f of rows){
+    const name=f.key+(f.hidden?' · scores hidden':'');
+    radioRow(root,name,(f.bytes/1e6).toFixed(1)+' MB · '+f.reused+' cached clips · Recorded traffic · Play or resume',async()=>{
+      if(spoilersHidden()&&!f.hidden)return toast('This recording may include scores.');
+      const hit=await caches.open('pi-recordings').then(c=>c.match(f.url)).catch(()=>null);
+      if(!hit)return toast('This device cleared the file. Make the recording again.');
+      const file=await hit.blob();
+      savePlayback();audio.pause();if(playingFile)URL.revokeObjectURL(playingFile);
+      playingFile=URL.createObjectURL(file);
+      queue=f.chapters.map(c=>({...c,url:playingFile}));queueEdition=f.key;queueKind='briefing';fullMode=true;queueVariant='local.'+f.at;
+      const p=playbackProgress(f.key,queueVariant);
+      playAt(Math.max(0,queue.findIndex(x=>x.id===p?.id)),Math.max(0,(p?.time||0)-3));
+    });
+    const remove=document.createElement('button');remove.className='link-btn';remove.textContent='Remove download';
+    remove.onclick=async()=>{if(!confirm('Remove '+name+' from this device?'))return;
+      await caches.open('pi-recordings').then(c=>c.delete(f.url)).catch(()=>{});
+      store.set('recordings',store.get('recordings',[]).filter(x=>x.url!==f.url));listRecordings();usagePanel();};
+    root.append(remove);
+  }
+}
+function renderChallenge(g,date){
+  const root=$('#challenge'),c=g.challenge;root.hidden=!c;if(!c)return;
+  const saved=store.get('challenge.'+date,{}),t=store.get('trivia.'+date,null);
+  const score=(t?.score||0)+Number(saved.pick===c.answer)+Number(store.get('accuse.minute-'+date,null)===g.mystery?.culprit)+Number(!!g.word&&wordState(g.word).guesses.includes(g.word.answer));
+  root.innerHTML='<h3>Daily challenge · '+score+' / '+(3+g.trivia.questions.length)+'</h3><p class="hint">Trivia, word, mystery and fact or fiction</p><h4>Fact or fiction?</h4><p>'+esc(c.claim)+'</p>';
+  const choose=(label,field,value)=>{const el=document.createElement('button');el.className='btn btn-ghost';el.textContent=label;
+    el.onclick=()=>{store.set('challenge.'+date,{...saved,[field]:value});renderGames();};root.append(el);};
+  if(saved.pick==null){choose('Fact','pick',true);choose('Fiction','pick',false);}
+  else root.append((saved.pick===c.answer?'Correct. ':'Try again next show. ')+c.why);
+  root.insertAdjacentHTML('beforeend','<h4>Would you rather…</h4>');
+  if(!saved.choice){choose(c.a,'choice',c.a);choose(c.b,'choice',c.b);}
+  else root.append('You chose '+saved.choice+'. Theo · '+c.theo+' Maya · '+c.maya);
+}
+const tracks=()=>store.get('trackedStories',[]);
+function matchesTrack(s,t){
+  if(s.sources?.some(x=>x.url===t.url))return true;
+  const words=new Set(s.headline.toLowerCase().match(/[a-z]{5,}/g));
+  return t.words.filter(w=>words.has(w)).length>=3;
+}
+function moreCoverage(s){
+  const root=$('#deepDive'),follow=$('#trackStory');
+  const tracked=()=>tracks().some(t=>t.id===s.id);
+  const update=()=>follow.textContent=tracked()?'Unfollow story':'Follow story';
+  update();follow.onclick=()=>{
+    store.set('trackedStories',tracked()?tracks().filter(t=>t.id!==s.id):[{id:s.id,url:s.sources?.[0]?.url,words:[...new Set(s.headline.toLowerCase().match(/[a-z]{5,}/g))]},...tracks()].slice(0,40));
+    update();showFeatures();};
+  for(const [label,line] of Object.entries(s.context||{}))radioRow(root,label,line);
+  if(!s.update)for(const item of s.timeline||[])radioRow(root,'Related coverage · '+item.headline,item.gist);
+  const related=visibleStories(briefing?.sourceHeadlines).filter(x=>/^https?:\/\//.test(x.link)&&matchesTrack(s,{words:x.title.toLowerCase().match(/[a-z]{5,}/g)||[]}));
+  for(const x of related.slice(0,3))radioRow(root,x.title,x.outlet,()=>window.open(x.link,'_blank','noopener'));
+  if(!root.children.length)root.textContent='Open the publisher links below for more reporting.';
+}
+function showFeatures(){
+  const root=$('#specials');root.replaceChildren();
+  const stories=visibleStories(briefing?.stories);
+  const display=(title,s)=>radioRow(root,title+' · '+s.headline,s.gist,()=>openReader(s));
+  for(const s of stories.filter(s=>tracks().some(t=>matchesTrack(s,t))))display('Following',s);
+  const deep=stories.filter(s=>s.full).sort((a,b)=>b.full.length-a.full.length)[0];
+  if(deep)display('The Rabbit Hole',deep);
+  const good=stories.find(s=>s.beat==='good'&&s.tone==='light');
+  if(good)display('Good news break',good);
+  for(const s of stories.filter(s=>s.cat==='houston'&&/weekend|festival|saturday|sunday|concert|exhibit/i.test(s.headline+' '+s.gist)).slice(0,3))display('Houston this weekend',s);
+  const culture=stories.find(s=>s.cat==='culture'&&s.tone==='light');
+  if(culture&&briefing.edition==='pm')display('Tonight’s entertainment',culture);
+  if(!good)radioRow(root,'Good news break','Find uplifting coverage on the Good News Network',()=>window.open('https://www.goodnewsnetwork.org/','_blank','noopener'));
+  radioRow(root,'Houston weekend calendar','Browse events and current times on Visit Houston',()=>window.open('https://www.visithoustontexas.com/events/','_blank','noopener'));
+  const day=currentHoustonDate(),stamp=new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',day:'numeric',timeZone:'UTC'});
+  const event=store.get('historyEvent',{});
+  const browse=()=>window.open('https://en.wikipedia.org/wiki/'+stamp.replace(' ','_'),'_blank','noopener');
+  radioRow(root,'On this day · '+stamp,event.date===day?event.caption:'Explore history and culture from Wikipedia',async()=>{
+    if(event.date===day)return browse();
+    try{
+      const res=await fetch('https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/'+day.slice(5).replace('-','/'),{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(5000)});
+      const events=(await res.json()).events.filter(x=>/music|film|album|museum|concert|book|television|theatre|novel|spacecraft|satellite|launches/i.test(x.text)&&!/attack|died|killed|bomb|war |shooting|assault|murder|death|military|crash|missile/i.test(x.text));
+      const item=events[Number(day.slice(0,4))%events.length];
+      if(!item)throw Error();
+      store.set('historyEvent',{date:day,caption:item.year+' · '+item.text+' · Wikipedia'});showFeatures();
+    }catch{radioRow(root,'Open the date on Wikipedia','Historical highlights unavailable here',browse);}
+  });
+}
+$('#week').onclick=async e=>{
+  const btn=e.currentTarget,root=$('#weekList');btn.disabled=true;root.textContent='Checking the last seven days…';
+  const rows=[],seen=new Set(),day=currentHoustonDate();
+  try{
+    for(let i=0;i<7;i++){
+      const date=new Date(Date.parse(day)-i*86400000).toISOString().slice(0,10);
+      const pair=await Promise.all(['-pm',''].map(async suffix=>{
+        const key=date+suffix,cache=store.get('recap.'+key,null);
+        if(i&&cache)return cache;
+        const b=await archive(key);
+        const items=(b?.stories||[]).map(({id,headline,gist,cat,sources,update,importance,full,catLabel})=>({id,headline,gist,cat,sources,update,importance,catLabel,full:full?.slice(0,1200),episodeDate:key}));
+        if(i&&items.length)store.set('recap.'+key,items);
+        return items;
+      }));
+      for(const s of visibleStories(pair.flat())){
+        if(seen.has(s.headline))continue;seen.add(s.headline);
+        rows.push({...s,tracked:tracks().some(t=>matchesTrack(s,t))});
+      }
+    }
+    root.replaceChildren();
+    const selected=rows.filter(s=>s.tracked||s.update||s.importance>=9);
+    for(const s of (selected.length?selected:rows).sort((a,b)=>Number(b.tracked)-Number(a.tracked)).slice(0,25))
+      radioRow(root,(s.tracked?'Following · ':'')+s.headline,s.episodeDate+' · '+(s.gist||s.catLabel||''),()=>openReader(s));
+    if(!rows.length)root.textContent='No recent shows available.';
+    for(let i=7;i<15;i++)for(const suffix of ['','-pm'])localStorage.removeItem('pi.recap.'+new Date(Date.parse(day)-i*86400000).toISOString().slice(0,10)+suffix);
+  }finally{btn.disabled=false;}
+};
+$('#windDown').onclick=()=>{
+  const stories=visibleStories(briefing?.stories).filter(s=>s.tone==='light'&&s.cat!=='sports'&&s.audio?.url);
+  const parts=[...(briefing?.spark?.parts||[]),...stories].filter(s=>s.audio?.url&&(!spoilersHidden()||!sportsSpoiler(s)));
+  if(!parts.length)return toast('No light segments available in this show.');
+  savePlayback();audio.pause();queue=parts.map(s=>({id:s.id,title:s.headline||'A quiet moment',kicker:'Wind down',url:s.audio.url}));
+  queueKind='cut';queueEdition='';queueVariant='sleep';fullMode=false;$('#sleep').value='20';$('#sleep').dispatchEvent(new Event('change'));playAt(0);
 };

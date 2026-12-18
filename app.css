@@ -699,3 +699,20 @@ body.larger :is(.r-text,.radio-row,.drive-meta,.drive-wx,.feat p){font-size:19px
 .tools .tool-row select{width:auto!important;margin:0!important;flex:none}
 .tools .btn-ghost{background:var(--raise);border:1px solid var(--line);min-width:84px}
 .tools select{background:var(--raise)}
+
+/* Keep controls tappable on narrow screens and at large text sizes. */
+#lengthSeg{display:flex;flex-wrap:wrap;height:auto;gap:3px}
+#lengthSeg button{flex:1 0 22%;min-height:44px;padding:5px;white-space:normal}
+#lengthSeg button[data-length="full"]{flex-grow:2}
+#lengthSeg button[data-length="15"]{order:1}
+#lengthSeg button:is([data-length="20"],[data-length="30"],[data-length="45"],[data-length="full"]){order:2}
+#prep .drive-actions,#challenge{flex-wrap:wrap}
+#prep .btn,#challenge .btn,#windDown,#recordings button,#week,#car button{min-height:48px;white-space:normal;height:auto;overflow-wrap:anywhere}
+#prep .btn{flex:1 1 125px}
+#challenge .btn{margin:4px}
+#challenge h4{margin:15px 0 6px}
+#renderProgress{width:100%;accent-color:var(--accent)}
+#prep p:empty{display:none}
+#prep p,#challenge p,#meterReadout{line-height:1.5;margin:7px 0;font-size:14px}
+#specials,#weekList,#recordings,#deepDive{overflow-wrap:anywhere;min-width:0}
+#deepDive .radio-row:disabled,#challenge .radio-row:disabled{opacity:1}
