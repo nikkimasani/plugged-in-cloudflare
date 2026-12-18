@@ -190,9 +190,10 @@
     <label>Maya<select id="mayaVoice"></select></label>
     <label>Theo<select id="theoVoice"></select></label>
     <button type="button" id="previewHosts" class="btn btn-ghost">Preview both voices</button>
-    <p class="hint">Keep Plugged In open for device speech. For a continuous recording, make a two-voice Kokoro MP3 on this device. The first use downloads a large model and libraries from Hugging Face and esm.sh. Use Wi-Fi and keep this screen open. Rendering may take several minutes.</p>
+    <p class="hint">Keep Plugged In open for device speech. For a continuous recording, make a two-voice Kokoro MP3 on this device. The first use downloads a large model and libraries from Hugging Face, jsDelivr and esm.sh. Use Wi-Fi and keep this screen open. Rendering may take several minutes.</p>
+    <button type="button" class="btn btn-ghost" id="sampleLocal">Test Kokoro voices</button>
     <button type="button" id="makeLocal" class="btn">Make a Kokoro MP3</button>
-    <p id="localStatus" role="status"></p><a id="localSave" hidden>Save MP3</a>
+    <p id="localStatus" role="status"></p><audio id="renderedAudio" controls hidden style="max-width:100%"></audio><a id="localSave" hidden>Save MP3</a>
     </details>
     <details class="studio" id="mixPanel"><summary>Your show &amp; interests</summary><form id="studioForm">
     <p class="hint">Relative airtime targets for the editor. Zero excludes a category from planning. News availability can change the final mix.</p>

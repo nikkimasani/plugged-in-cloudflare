@@ -2509,26 +2509,29 @@ $('#previewHosts').onclick=()=>{
   playAt(0);
 };
 let localWorker;
-$('#makeLocal').onclick=()=>{
+$('#makeLocal').onclick=()=>renderLocal(false);
+$('#sampleLocal').onclick=()=>renderLocal(true);
+function renderLocal(sample){
   const status=$('#localStatus'),btn=$('#makeLocal'),link=$('#localSave');
   const stop=()=>{localWorker?.terminate();localWorker=null;btn.textContent='Make a Kokoro MP3';};
   if(localWorker){stop();status.textContent='Stopped. Finished clips can be reused.';return;}
   if(!briefing || briefing.textOnly){status.textContent='Select a show and turn off Reading only first.';return;}
   const editionKey=bkey();
-  const clips=[briefing.intro,briefing.drive,...visibleStories(briefing.stories).flatMap(s=>spoilersHidden()?[s]:[s,s.toss]),!spoilersHidden()&&briefing.scoreboard,
+  const clips=sample?[{host:'maya',script:'Good morning. You’re plugged in with Maya and Theo.'},{host:'theo',script:'Let’s take a look at your drive.'}]:[briefing.intro,briefing.drive,...visibleStories(briefing.stories).flatMap(s=>spoilersHidden()?[s]:[s,s.toss]),!spoilersHidden()&&briefing.scoreboard,
     ...[briefing.buzz,briefing.spark,briefing.trivia,briefing.mystery].flatMap(s=>s?.parts||[]),briefing.lightning,briefing.outro]
     .filter(c=>c?.script&&(!spoilersHidden()||!sportsSpoiler(c))).map(({script,host})=>({script,host}));
   if(!clips.length){status.textContent='No script in this edition.';return;}
-  const failed=()=>{stop();status.textContent='Rendering unavailable here. Use installed voices, or retry on Wi-Fi in a desktop browser.';};
+  const failed=reason=>{stop();status.textContent='Rendering unavailable. '+(typeof reason==='string'?reason+' ':'')+'Use installed voices or retry on Wi-Fi.';};
   try{
-    if(link.href)URL.revokeObjectURL(link.href);
+    $('#renderedAudio').pause();$('#renderedAudio').hidden=true;if(link.href)URL.revokeObjectURL(link.href);
     link.hidden=true;btn.textContent='Cancel recording';status.textContent='Preparing the show…';
     localWorker=new Worker('/kokoro-worker.js',{type:'module'});
     localWorker.onerror=failed;
     localWorker.onmessage=({data})=>{
-      if(data.error)return failed();
+      if(data.error)return failed(data.error);
       if(data.status){status.textContent=data.status;return;}
-      stop();link.href=URL.createObjectURL(data.file);link.download='Plugged-In-'+editionKey+'.mp3';link.hidden=false;
+      stop();link.href=URL.createObjectURL(data.file);link.download='Plugged-In-'+(sample?'sample':editionKey)+'.mp3';link.hidden=false;
+      const player=$('#renderedAudio');player.src=link.href;player.hidden=false;
       status.textContent='Your recording is ready. Save it before closing this page.';
     };
     localWorker.postMessage(clips);

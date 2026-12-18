@@ -37,8 +37,23 @@ if(typeof self!=='undefined')self.onmessage=async({data})=>{
           self.postMessage({status:'Loading the local voice model…'});
           const [{KokoroTTS},{Mp3Encoder}]=await Promise.all([
             import('https://esm.sh/kokoro-js@1.2.1'),
-            import('https://esm.sh/@breezystack/lamejs@1.2.7')]);
+            import('https://cdn.jsdelivr.net/npm/@breezystack/lamejs@1.2.7/dist/lamejs.js')]);
           Encoder=Mp3Encoder;
+          if(typeof Encoder!=='function')throw Error('MP3 encoder missing');
+          // Load the two official voice embeddings from the pinned npm release.
+          const voices=await caches.open('kokoro-voices');
+          for(const id of ['af_heart','am_michael']){
+            const path='https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/'+id+'.bin';
+            const existing=await voices.match(path);
+            if(existing && (await existing.arrayBuffer()).byteLength===522240)continue;
+            try{
+              const r=await fetch('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/voices/'+id+'.bin');
+              if(r.ok){
+                const buf=await r.arrayBuffer();
+                if(buf.byteLength===522240)await voices.put(path,new Response(buf));
+              }
+            }catch{/* Kokoro can fetch the model's own embedding. */}
+          }
           model=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm'});
         }
         self.postMessage({status:'Making clip '+(i+1)+' of '+data.length+'…'});
@@ -50,5 +65,5 @@ if(typeof self!=='undefined')self.onmessage=async({data})=>{
     const keys=(await cache.keys()).filter(k=>k.url.includes('/speak/local-v1/'));
     for(const k of keys.slice(0,Math.max(0,keys.length-120)))await cache.delete(k);
     self.postMessage({file:new Blob(output,{type:'audio/mpeg'})});
-  }catch{self.postMessage({error:true});}
+   }catch(err){self.postMessage({error:String(err?.message||err).replace(/https?:\/\/\S+/g,'asset').slice(0,160)});}
 };
