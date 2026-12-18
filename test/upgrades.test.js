@@ -41,6 +41,10 @@ test('730 editions have fresh games, paired greetings and closing payoffs',async
     [g.joke.setup,g.word.answer,g.riddle.q,g.mystery.title,g.spark.poem?.title].forEach((x,k)=>{if(x)values[k].add(x);});
     assert.ok(b.outro.script.includes(g.joke.punchline));
     assert.ok(b.intro.script.startsWith(i%2?'Good evening, Nikki':'Good morning, Nikki'));
+    for(const question of g.trivia.questions){
+      assert.equal(new Set(question.options).size,4);
+      assert.ok(question.options[question.answer]);
+    }
     assert.match(g.word.answer,/^[a-z]{5}$/);
     const m=g.mystery;
     assert.ok(m.reveal.startsWith(m.suspects[m.culprit].name));

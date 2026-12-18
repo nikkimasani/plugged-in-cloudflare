@@ -185,6 +185,7 @@ async function loadBriefing() {
   }
   if (request !== briefingRequest) return;
   briefing = prepareEpisode(data?.briefing || null);
+  if(data?.health)store.set('latestChecks',data.health);
   if (data?.editions) pmReady = Boolean(data.editions.pm);
   if (pmReady && store.get('lastBriefing.pm', null)?.date !== currentHoustonDate() && queueEdition && !queueEdition.endsWith('-pm')) {
     api('/api/briefing?edition=pm', { quiet: true }).then((result) => {
@@ -1741,6 +1742,12 @@ function renderGames() {
   const g = {...briefing?.games,joke:currentJoke()};
   if (briefing && !g.mystery && am?.date === briefing.date && am?.games?.mystery) g.mystery = am.games.mystery;
   const date = bkey();
+  // Editions saved before the challenge shipped still have playable clues.
+  if(!g.challenge&&g.truths?.statements?.length===3&&g.trivia?.questions&&g.mystery&&g.word){
+    const i=(dayNum()+Number(briefing.edition==='pm'))%3;
+    g.challenge={claim:g.truths.statements[i],answer:i!==g.truths.lie,why:i===g.truths.lie?g.truths.explain:g.truths.statements[i],
+      a:'pick the road trip playlist',b:'pick every snack stop',theo:'Snacks. You can’t skip the good stops.',maya:'Playlist. Everybody gets one request.'};
+  }
   renderChallenge(g,date);
   const box = $('#games');
   headlineGame();
@@ -1772,6 +1779,7 @@ function renderGames() {
     out.push(`<article class="game game-riddle">
       <div class="game-head"><h3>Today’s riddle</h3><button class="mini-listen" type="button" data-listen="intro" aria-label="Hear it in the show">${playSvg}</button></div>
       <p class="game-q">${esc(g.riddle.q)}</p>
+      ${store.get('riddleScore.'+date,null)==null&&!shown?`<form class="studio" id="riddleTry"><input required maxlength="90" aria-label="Riddle answer" placeholder="Your answer" autocomplete="off"><button class="btn btn-ghost">Check answer</button></form>`:'<p class="hint">'+(store.get('riddleScore.'+date,false)?'Correct · 1 point':'Answer revealed · 0 points')+'</p>'}
       ${shown ? `<p class="game-a">${esc(g.riddle.a)}</p>` : ''}<button class="btn" type="button" id="riddleShow">${shown ? 'Hide the answer' : 'Reveal the answer'}</button>
       <p class="hint">Maya asks it at the top of the show and answers it at the end.</p>
     </article>`);
@@ -1799,7 +1807,14 @@ function renderGames() {
   $('#wpGiveUp')?.addEventListener('click', () => { const w = briefing.games.word; const st = wordState(w); st.done = true; store.set(`word.${bkey()}.${w.answer}`, st); renderGames(); });
   if (briefing?.games?.word) loadWords();
   $('#jokeShow')?.addEventListener('click', () => { store.set(`joke.${jokeKey}`, !store.get(`joke.${jokeKey}`, false)); renderGames(); });
-  $('#riddleShow')?.addEventListener('click', () => { store.set(`riddle.${date}`, !store.get(`riddle.${date}`, false)); renderGames(); });
+  $('#riddleTry')?.addEventListener('submit',e=>{
+    e.preventDefault();
+    const clean=x=>String(x).toLowerCase().replace(/[^a-z0-9 ]/g,'').trim().replace(/^(a|an|the) /,'');
+    if(!clean(e.target.querySelector('input').value))return;
+    store.set('riddleScore.'+date,clean(e.target.querySelector('input').value)===clean(g.riddle.a));
+    store.set('riddle.'+date,true);renderGames();
+  });
+  $('#riddleShow')?.addEventListener('click', () => { if(store.get('riddleScore.'+date,null)==null)store.set('riddleScore.'+date,false);store.set(`riddle.${date}`, !store.get(`riddle.${date}`, false)); renderGames(); });
   $$('.game-trivia .opt').forEach((b) => b.addEventListener('click', () => {
     const st = store.get(`trivia.${date}`, { i: 0, score: 0, done: false, picks: [] });
     const k = Number(b.dataset.k); st.picks[st.i] = k; if (k === g.trivia.questions[st.i].answer) st.score++;
@@ -2541,6 +2556,10 @@ function renderLocal(sample){
     ...[briefing.buzz,briefing.spark,briefing.trivia,briefing.mystery].flatMap(s=>s?.parts||[]),briefing.lightning,briefing.outro]
     .filter(c=>c?.script&&(!spoilersHidden()||!sportsSpoiler(c))).map(({script,host,id,headline})=>({script,host,id,headline}));
   if(!clips.length){stop();status.textContent='No script in this edition.';return;}
+  if(!sample){
+    const route=clips.find(c=>c.id==='drive');
+    if(route)route.script='Recorded update from '+trafficTime(briefing.drive.trip?.at||briefing.drive.refreshedAt||briefing.builtAt)+' Central. '+route.script;
+  }
   const failed=reason=>{stop();status.textContent='Rendering unavailable. '+(typeof reason==='string'?reason+' ':'')+'Use installed voices or retry on Wi-Fi.';};
   try{
     $('#renderedAudio').pause();$('#renderedAudio').hidden=true;if(link.href)URL.revokeObjectURL(link.href);
@@ -2584,11 +2603,12 @@ function usagePanel(){
   const total=Object.values(calls).reduce((a,b)=>a+b,0),limit=store.get('requestLimit',150);
   const files=store.get('recordings',[]);
   const warning=total>=limit*.8;
+  const checks=Object.entries(store.get('latestChecks',{})).filter(([key,x])=>x?.checkedAt).map(([key,x])=>key.toUpperCase()+' '+(x.ok?'passed':'needs attention')+' at '+trafficTime(x.checkedAt)+' CT');
   root.textContent=[warning?'Approaching or above your request alert.':'', 'Paid AI disabled for new shows.',
     total+' app requests today, including '+(calls.commute||0)+' traffic and '+(calls.weather||0)+' weather.',
     d?.articleRequests!=null?'This edition · '+d.feedRequests+' feeds, '+d.articleRequests+' article lookups, '+d.reused+' stories reused.':'',
     files.length+' local recordings · '+(files.reduce((n,f)=>n+f.bytes,0)/1e6).toFixed(1)+' MB.',
-    'Scheduled tasks include morning builds, drive checks and show repairs.'].filter(Boolean).join(' ');
+    'Scheduled tasks include morning builds, drive checks and show repairs.',checks.length?'Latest checks · '+checks.join(' · '):''].filter(Boolean).join(' ');
   if(warning && store.get('requestWarn')!==stats.day){store.set('requestWarn',stats.day);toast('Near your daily app request alert. See You for details.');}
 }
 $('#requestLimit').value=store.get('requestLimit',150);
@@ -2602,7 +2622,7 @@ function driveStatus(){
   $('#readiness').textContent=!b?'Waiting for the show.':[
     okay?(b.freeMode?'Script ready':'Show ready'):b.date===currentHoustonDate()?'Partial show':'Earlier edition',
     detail+' detailed stories',b.textOnly?'Reading only':b.full?.url?'Recorded':localVoices().length?localVoices().length+' device voices':'No local English voice detected. Try an offline MP3',
-    b.drive?.trip?.at?'Traffic as of '+trafficTime(b.drive.trip.at)+' CT':'No traffic timestamp'
+    b.drive?.trip?.at?(Date.now()-Date.parse(b.drive.trip.at)>15*60000?'Older traffic · refresh before leaving · ':'Traffic as of ')+trafficTime(b.drive.trip.at)+' CT':'No traffic timestamp'
   ].join(' · ');
   $('#offlineMP3').disabled=!localWorker&&(!b||b.textOnly||!!b.full?.url);
 }
@@ -2675,8 +2695,8 @@ function listRecordings(){
 function renderChallenge(g,date){
   const root=$('#challenge'),c=g.challenge;root.hidden=!c;if(!c)return;
   const saved=store.get('challenge.'+date,{}),t=store.get('trivia.'+date,null);
-  const score=(t?.score||0)+Number(saved.pick===c.answer)+Number(store.get('accuse.minute-'+date,null)===g.mystery?.culprit)+Number(!!g.word&&wordState(g.word).guesses.includes(g.word.answer));
-  root.innerHTML='<h3>Daily challenge · '+score+' / '+(3+g.trivia.questions.length)+'</h3><p class="hint">Trivia, word, mystery and fact or fiction</p><h4>Fact or fiction?</h4><p>'+esc(c.claim)+'</p>';
+  const score=(t?.score||0)+Number(store.get('riddleScore.'+date,false))+Number(saved.pick===c.answer)+Number(store.get('accuse.minute-'+date,null)===g.mystery?.culprit)+Number(!!g.word&&wordState(g.word).guesses.includes(g.word.answer));
+  root.innerHTML='<h3>Daily challenge · '+score+' / '+(3+Number(!!g.riddle)+g.trivia.questions.length)+'</h3><p class="hint">Trivia, riddle, word, mystery and fact or fiction</p><h4>Fact or fiction?</h4><p>'+esc(c.claim)+'</p>';
   const choose=(label,field,value)=>{const el=document.createElement('button');el.className='btn btn-ghost';el.textContent=label;
     el.onclick=()=>{store.set('challenge.'+date,{...saved,[field]:value});renderGames();};root.append(el);};
   if(saved.pick==null){choose('Fact','pick',true);choose('Fiction','pick',false);}
@@ -2687,16 +2707,16 @@ function renderChallenge(g,date){
 }
 const tracks=()=>store.get('trackedStories',[]);
 function matchesTrack(s,t){
-  if(s.sources?.some(x=>x.url===t.url))return true;
+  if(t.url&&s.sources?.some(x=>x.url===t.url))return true;
   const words=new Set(s.headline.toLowerCase().match(/[a-z]{5,}/g));
   return t.words.filter(w=>words.has(w)).length>=3;
 }
 function moreCoverage(s){
   const root=$('#deepDive'),follow=$('#trackStory');
-  const tracked=()=>tracks().some(t=>t.id===s.id);
+  const tracked=()=>tracks().some(t=>t.id===s.id||matchesTrack(s,t));
   const update=()=>follow.textContent=tracked()?'Unfollow story':'Follow story';
   update();follow.onclick=()=>{
-    store.set('trackedStories',tracked()?tracks().filter(t=>t.id!==s.id):[{id:s.id,url:s.sources?.[0]?.url,words:[...new Set(s.headline.toLowerCase().match(/[a-z]{5,}/g))]},...tracks()].slice(0,40));
+    store.set('trackedStories',tracked()?tracks().filter(t=>t.id!==s.id&&!matchesTrack(s,t)):[{id:s.id,url:s.sources?.[0]?.url,words:[...new Set(s.headline.toLowerCase().match(/[a-z]{5,}/g))]},...tracks()].slice(0,40));
     update();showFeatures();};
   for(const [label,line] of Object.entries(s.context||{}))radioRow(root,label,line);
   if(!s.update)for(const item of s.timeline||[])radioRow(root,'Related coverage · '+item.headline,item.gist);
@@ -2709,8 +2729,9 @@ function showFeatures(){
   const stories=visibleStories(briefing?.stories);
   const display=(title,s)=>radioRow(root,title+' · '+s.headline,s.gist,()=>openReader(s));
   for(const s of stories.filter(s=>tracks().some(t=>matchesTrack(s,t))))display('Following',s);
-  const deep=stories.filter(s=>s.full).sort((a,b)=>b.full.length-a.full.length)[0];
+  const deep=stories.filter(s=>s.full||s.sources?.length>1).sort((a,b)=>(b.full?.length||0)-(a.full?.length||0))[0];
   if(deep)display('The Rabbit Hole',deep);
+  else if(stories.length)display('Today’s lead story',stories[0]);
   const good=stories.find(s=>s.beat==='good'&&s.tone==='light');
   if(good)display('Good news break',good);
   for(const s of stories.filter(s=>s.cat==='houston'&&/weekend|festival|saturday|sunday|concert|exhibit/i.test(s.headline+' '+s.gist)).slice(0,3))display('Houston this weekend',s);
