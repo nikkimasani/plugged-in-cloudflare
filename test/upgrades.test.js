@@ -29,7 +29,7 @@ test('context uses supported passages and humor stays off serious stories',()=>{
 test('headline-only and missing-game editions fail readiness',async()=>{
   const date='2026-12-18',prior={games:{spark:{book:{title:'Test'}}}};
   const b={date,freeMode:true,...await extrasFor(date,false,{},prior),drive:{script:'Weather',wx:{}},stories:Array(5).fill({script:'Headline',sources:[{url:'https://example.com'}]})};
-  delete b.games.trivia;
+  delete b.games.mystery; // a missing game the show needs
   assert.deepEqual(checkShow(b,{date}).map(x=>x.part),['depth','games']);
 });
 test('730 editions have fresh games, paired greetings and closing payoffs',async()=>{
