@@ -123,11 +123,12 @@ const playSvg = '<svg viewBox="0 0 24 24" aria-hidden="true" style="fill:current
 
 /* ---------------- navigation ---------------- */
 function showView(name) {
+  if (name === 'listen') name = 'today'; // Library now lives at the bottom of Today
   $$('.view').forEach((v) => v.classList.toggle('is-active', v.id === `view-${name}`));
-  $$('.tab').forEach((t) => t.classList.toggle('is-active', t.dataset.view === ({saved:'listen',trending:'live'}[name]||name)));
+  $$('.tab').forEach((t) => t.classList.toggle('is-active', t.dataset.view === ({saved:'today',trending:'live'}[name]||name)));
   if (name !== 'settings') store.set('view', name);
   window.scrollTo(0, 0);
-  if (name === 'listen') radioLibrary();
+  if (name === 'today') radioLibrary();
   if (name === 'settings') usagePanel();
   if (name === 'live') loadLive();
   if (name === 'trending') { renderReddit(); loadLive(); }
@@ -268,7 +269,7 @@ function renderToday(data) {
   $('#view-today').dataset.pm=String(b?.edition==='pm');
   digest();
   freeReport(briefing);driveStatus();showFeatures();
-  if ($('#view-listen').classList.contains('is-active')) radioLibrary();
+  radioLibrary();
   if (!b) {
     const evening = data.waitingForEvening;
     $('#briefingEmpty h2').textContent = evening ? 'The drive-home show isn’t ready yet' : 'Today’s show isn’t ready yet';
@@ -849,7 +850,7 @@ function seekTo(t) {
 function showSegment(i) {
   const seg = queue[i]; if (!seg) return;
   $('#player').hidden = false; document.body.classList.add('has-player');
-  if($('#view-listen').classList.contains('is-active')) radioLibrary();
+  radioLibrary();
   $('#playerKicker').textContent = queueKind === 'single' ? seg.kicker : `${seg.kicker}, ${i + 1} of ${queue.length}`;
   $('#playerTitle').textContent = seg.title;
   $('#rateSegment').setAttribute('aria-label', `Rate this segment, ${seg.title}`);
@@ -2156,21 +2157,7 @@ function radioLibrary() {
   listRecordings();const root=$('#library');
   root.replaceChildren();
   const heading=text=>{const h=document.createElement('h2');h.textContent=text;root.append(h);};
-  renderEpisodeCard();
-  // Only what's playing now; the full lineup is listed once, under the show.
-  const now=queue[qIndex];
-  if(now){
-    heading('Now playing');
-    radioRow(root,now.title,audio.paused?'Paused · tap to resume':'Playing · tap to pause',()=>{
-      if(audio.paused) audio.play().catch(()=>toast('Tap play to continue'));else audio.pause();
-      radioLibrary();
-    });
-  }
-  const stories=visibleStories(briefing?.stories);
-  if(stories.length){
-    heading('In this show');
-    stories.forEach(s=>radioRow(root,s.headline,[s.catLabel,heardSet().has(s.id)?'Heard':'',s.audio?.seconds?Math.ceil(s.audio.seconds/60)+' min':'Read'].filter(Boolean).join(' · '),()=>s.audio?.url?listenTo(s.id):openReader(s)));
-  }
+  // Today already shows the episode and its stories; only saved things are listed here.
   const marks=store.get('marks',[]).filter(m=>!spoilersHidden() || m.safe);
   if(marks.length) {
     heading('Bookmarks');

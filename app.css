@@ -724,3 +724,5 @@ body.larger :is(.r-text,.radio-row,.drive-meta,.drive-wx,.feat p){font-size:19px
 .tool-block .hint{margin:2px 0 10px!important;color:var(--muted);font-size:13px}
 .tool-block .drive-actions{margin:8px 0 0}
 .tool-block #recordings:empty::after{content:'Nothing saved yet.';color:var(--muted);font-size:13px}
+.listen-box{margin-top:28px}
+.listen-box #library:empty{display:none}
