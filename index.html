@@ -183,6 +183,17 @@
       <div class="top-actions"><button class="icon-btn" type="button" data-open="today" aria-label="Close settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     </header>
     <div class="drive-actions"><button class="btn btn-ghost" data-open="saved">Saved stories</button><button class="btn btn-ghost" data-open="trending">Trending</button></div>
+    <details class="studio" id="freePanel"><summary>AI &amp; usage · Free mode</summary>
+    <p><strong>$0 AI budget</strong> · Paid requests blocked</p>
+    <p class="hint">New shows use attributed publisher excerpts, local games and device voices. No AI Gateway requests or paid retries. Hosting, maps and data plans are separate.</p>
+    <p id="freeReport" role="status"></p>
+    <label>Maya<select id="mayaVoice"></select></label>
+    <label>Theo<select id="theoVoice"></select></label>
+    <button type="button" id="previewHosts" class="btn btn-ghost">Preview both voices</button>
+    <p class="hint">Keep Plugged In open for device speech. For a continuous recording, make a two-voice Kokoro MP3 on this device. The first use downloads a large model and libraries from Hugging Face and esm.sh. Use Wi-Fi and keep this screen open. Rendering may take several minutes.</p>
+    <button type="button" id="makeLocal" class="btn">Make a Kokoro MP3</button>
+    <p id="localStatus" role="status"></p><a id="localSave" hidden>Save MP3</a>
+    </details>
     <details class="studio" id="mixPanel"><summary>Your show &amp; interests</summary><form id="studioForm">
     <p class="hint">Relative airtime targets for the editor. Zero excludes a category from planning. News availability can change the final mix.</p>
     <div id="weights"></div>
@@ -191,10 +202,7 @@
     <label>Morning moment<select id="moment"><option value="">Rotate styles</option><option>reflection</option><option>question</option><option>short poem</option><option value="off">Off</option></select></label>
     <label>Book genre<select id="genre"><option value="">Use reading history</option></select></label>
     <label>Reading mood<input id="mood" maxlength="70" placeholder="Funny, cozy, suspenseful"></label>
-    <label>AI calls per job, 0 for unlimited<input id="limit" type="number" min="0" max="1000" value="0"></label>
-    <label>Stop after reported USD per job<input id="costLimit" type="number" min="0" step="0.01" value="0"></label>
-    <p class="hint">Zero disables the threshold. Unpriced or concurrent calls may exceed it. Low limits can leave shows incomplete.</p>
-    <label><input type="checkbox" id="textOnly"> Pause new voice generation</label>
+    <label><input type="checkbox" id="textOnly"> Reading only, pause device narration</label>
     <button class="btn">Save show settings</button><p role="status" id="mixStatus"></p></form></details>
     <details class="studio"><summary>Listening &amp; display</summary>
     <label><input id="syncOn" type="checkbox"> Sync playback position across devices</label>
@@ -215,7 +223,7 @@
     </div>
     <div class="setting">
       <h3>Listen in the car</h3>
-      <p class="hint">With CarPlay, the car screen shows each story’s title, section and photo, and the steering-wheel buttons skip stories. For a full CarPlay app, follow your private show in Apple Podcasts: each morning’s episode downloads by itself, with every story as a chapter you can pick on the car screen. You can also say “Hey Siri, play Plugged In.” In the app, the car button on the player opens big controls for a phone mount.</p>
+      <p class="hint">Car Mode has large playback controls. Existing podcast recordings remain in the feed. New device editions play in this app. Save a Kokoro MP3 under AI &amp; usage for a continuous file.</p>
       <button class="btn" id="podcastBtn" type="button">Add to Apple Podcasts</button>
       <button class="btn btn-ghost" id="podcastCopy" type="button">Copy feed link</button>
     </div>
@@ -254,7 +262,7 @@
     </div>
     <div class="setting">
       <h3>Voices</h3>
-      <p class="hint">Maya is voiced by Laura and Theo by Adrian, from Fish Audio’s voice library. If the free voice service is unavailable, the stories remain available to read.</p>
+      <p class="hint">Choose local English voices for Maya and Theo under AI &amp; usage. With one installed voice, the hosts use different pitches.</p>
     </div>
     <div class="setting">
       <h3>Listening speed</h3>
@@ -262,13 +270,13 @@
     </div>
     <div class="setting">
       <h3>Save audio for the drive</h3>
-      <p class="hint">Downloads today’s show when you open the app on Wi-Fi, so the drive doesn’t depend on signal.</p>
+      <p class="hint">Recorded episodes can be downloaded. Device shows save their scripts on this phone and use installed voices.</p>
       <label class="toggle"><input type="checkbox" id="autoOffline"> <span>Download automatically</span></label>
       <button class="btn btn-ghost" id="downloadNow" type="button">Download now</button>
     </div>
     <div class="setting">
       <h3>Schedule</h3>
-      <p class="hint">The show builds at 2:15 AM Houston time, and stories that break by 4:45 AM are added at the end (both an hour later during daylight saving time, so it’s always ready before you wake up). If your phone can’t find the show at 3:40 AM, it rebuilds itself and lets you know. Newsletters come straight from your Gmail (Morning Brew, The Rundown AI, The AI Report, Lenny’s Newsletter and Tech Scoop), with their public feeds as a backup.</p>
+      <p class="hint">The morning show is prepared before your commute. Fresh publisher reports can update the lineup before you leave. Existing recordings are preserved.</p>
       <button class="btn" id="buildNow" type="button">Rebuild today’s show</button>
       <p class="hint" id="buildMsg" role="status"></p>
     </div>

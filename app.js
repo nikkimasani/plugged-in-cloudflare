@@ -1,3 +1,4 @@
+import {mediaPlayer,prepareEpisode,deviceURL,localSource,localVoices} from './device-player.js';
 import { jokeForDay, levelClip, dailyJoke, jokeLine, unheard, cutExtras, arrivalRecord, compareTrafficWithTrips, distinctContext, editionStories, sportsSpoiler, typicalCommute } from './experience.js';
 
 // Plugged In 2.0 — Nikki's morning news show + live feed.
@@ -13,7 +14,7 @@ const CAT_COLOR = { top: 'var(--c-top)', politics: 'var(--c-politics)', houston:
 const CAT_LABEL = { top: 'Top Stories', politics: 'Politics', houston: 'Houston', tech: 'Tech & AI', money: 'Money', culture: 'Pop Culture', sports: 'Sports' };
 const CATS = [['all', 'All'], ['top', 'Top'], ['politics', 'Politics'], ['houston', 'Houston'], ['tech', 'Tech & AI'], ['money', 'Money'], ['culture', 'Culture'], ['sports', 'Sports']];
 const SPEEDS = [1, 1.15, 1.3, 1.5];
-const COUNTS = [[10, '10 stories, about 20 min'], [14, '14 stories, about 25 min'], [18, '18 stories, about 30 min'], [22, '22 stories, about 40 min']];
+const COUNTS = [10,14,18,22].map(n=>[n,n+' stories']);
 const spoilersHidden = () => store.get('hideScores', false);
 const visibleStories = (stories = []) => spoilersHidden() ? stories.filter((s) => !sportsSpoiler(s)) : stories;
 const HOST = { maya: 'Maya', theo: 'Theo' };
@@ -181,7 +182,7 @@ async function loadBriefing() {
     if (cached) data = { briefing: cached, stale: true, offline: true };
   }
   if (request !== briefingRequest) return;
-  briefing = data?.briefing || null;
+  briefing = prepareEpisode(data?.briefing || null);
   if (data?.editions) pmReady = Boolean(data.editions.pm);
   if (pmReady && store.get('lastBriefing.pm', null)?.date !== currentHoustonDate() && queueEdition && !queueEdition.endsWith('-pm')) {
     api('/api/briefing?edition=pm', { quiet: true }).then((result) => {
@@ -235,6 +236,7 @@ function markHeard(id, key = bkey()) {
   const history=store.get('heardLog',[]).filter(x=>x.id!==id);
   store.set('heardLog',[{id,at:Date.now(),title:story?.headline?.trim().toLowerCase(),change:story?.update?.change||''},...history].slice(0,400));
   digest();
+  freeReport(briefing);
   store.set(`heard.${key}`, [...h]);
   updateDriveProgress();
   renderBubbles();
@@ -262,6 +264,7 @@ function renderToday(data) {
   $('#headlineBackup').hidden=!b || b.stories.length>0;
   $('#view-today').dataset.pm=String(b?.edition==='pm');
   digest();
+  freeReport(briefing);
   if ($('#view-listen').classList.contains('is-active')) radioLibrary();
   if (!b) {
     const evening = data.waitingForEvening;
@@ -433,7 +436,7 @@ $$('#trendSeg button').forEach((b) => b.addEventListener('click', () => {
 function renderBuzz() {
   const el = $('#buzzWrap'); if (!el) return;
   const z = briefing?.buzz; const ch = (briefing?.full?.chapters || []).find((c) => c.id === 'buzz');
-  if (spoilersHidden() || !z || !ch) { el.innerHTML = ''; return; }
+  if (spoilersHidden() || !z || (!ch && !z.parts?.[0]?.audio?.url)) { el.innerHTML = ''; return; }
   const secs = (z.parts || []).reduce((t, p) => t + (p.audio?.seconds || 0), 0);
   el.innerHTML = `<button class="buzz-card" type="button" data-listen="buzz"><span class="buzz-play">${playSvg}</span><span><b>Hear the rundown</b><span>${esc((z.topics || []).slice(0, 3).join(', '))}${secs ? `. About ${Math.max(1, Math.round(secs / 60))} min with Theo and Maya` : ''}</span></span></button>`;
   bindStoryHandles(el);
@@ -529,7 +532,7 @@ function bindBookActions(book) {
 const sparkSourceLink = (link) => link?.url ? `<a class="spk-link" href="${esc(link.url)}" target="_blank" rel="noopener">${esc(link.label)}</a>` : '';
 function sparkHTML(sp) {
   if (!sp) return '';
-  const hasAudio = (briefing?.full?.chapters || []).some((c) => c.id === 'spark');
+  const hasAudio = (briefing?.freeMode && !briefing.textOnly) || (briefing?.full?.chapters || []).some((c) => c.id === 'spark');
   const cards = [];
   if (sp.quote) cards.push(`<article class="spk spk-quote"><span class="spk-k">Quote of the day</span><blockquote>${esc(sp.quote.text)}</blockquote><p class="spk-by">${esc(sp.quote.by)}${sp.quote.source ? `<span class="spk-src">, ${esc(sp.quote.source)}</span>` : ''}</p>${sp.quote.context ? `<p class="spk-note">${esc(sp.quote.context)}</p>` : ''}${sparkSourceLink(sp.quote.link)}</article>`);
   if (sp.fact) cards.push(`<article class="spk spk-fact"><span class="spk-k">Fun fact</span><h3>${esc(sp.fact.title)}</h3><p>${esc(sp.fact.text)}</p>${sparkSourceLink(sp.fact.link)}</article>`);
@@ -537,7 +540,7 @@ function sparkHTML(sp) {
   if (sp.book) cards.push(`<article class="spk spk-book"><span class="spk-k">${sp.book.owned ? 'From your Book Nook' : 'Book pick'}</span><div class="spk-bookhead"><div class="spk-cover" aria-hidden="true"><b>${esc(sp.book.title)}</b><i>${esc(sp.book.author)}</i></div><div><h3>${esc(sp.book.title)}</h3><p class="spk-by">${esc(sp.book.author)}${sp.book.year ? `, ${esc(sp.book.year)}` : ''}</p></div></div><p>${esc(sp.book.blurb || sp.book.review)}</p>${sp.book.takeaway ? `<p class="spk-note">${esc(sp.book.takeaway)}</p>` : ''}${bookActions(sp.book)}</article>`);
   cards.forEach((c, i) => { cards[i] = c.replace(/^(<article class="[^"]+">)([\s\S]*)(<\/article>)$/, '$1<div class="spk-in">$2</div>$3'); });
   return `<section class="spark" aria-labelledby="sparkTitle">
-    <div class="section-row"><h2 class="h2" id="sparkTitle">Start your day</h2>${hasAudio ? `<button class="mini" type="button" data-listen="spark" aria-label="Hear the morning spark">${playSvg}</button>` : ''}</div>
+    <div class="section-row"><h2 class="h2" id="sparkTitle">${briefing?.edition==="pm"?"After work":"Start your day"}</h2>${hasAudio ? `<button class="mini" type="button" data-listen="spark" aria-label="Hear the morning spark">${playSvg}</button>` : ''}</div>
     <div class="spk-row">${cards.join('')}</div>
   </section>`;
 }
@@ -573,7 +576,7 @@ function listenTo(id) {
     return;
   }
   const q = buildQueue();
-  const idx = q.findIndex((x) => x.storyId === id || x.id === id);
+  const idx = q.findIndex((x) => x.storyId === id || x.id === id || x.group === id);
   if (idx >= 0) { startBriefing(idx, 0); return; }
   const s = findStory(id);
   if (s?.audio?.url) { queueKind = 'single'; fullMode = false; queue = [{ id, title: s.headline, kicker: 'Saved story', url: s.audio.url }]; playAt(0); }
@@ -621,8 +624,9 @@ function openReader(s) {
         <p>${esc(previous.headline)}</p>${distinctContext(previous.gist, previous.headline) ? `<p>${esc(previous.gist)}</p>` : ''}
         ${previous.source?.url ? `<a href="${esc(previous.source.url)}" target="_blank" rel="noopener">${esc(previous.source.name)}</a>` : ''}</li>`).join('')}
     </ol></section>` : ''}
+    ${s.feature==="Publisher excerpts"||s.feature==="Headline"?`<p class="hint">${esc(s.feature)} · Open the sources below for full coverage.</p>`:""}
     ${lead ? `<p class="r-lead">${highlightWord(lead, w?.term)}</p>` : ''}
-    <button class="btn btn-ghost r-lost" type="button" id="lostBtn" aria-expanded="false">Lost me? Say it simpler</button>
+    <button class="btn btn-ghost r-lost" type="button" id="lostBtn" aria-expanded="false">Quick version</button>
     <div class="r-simple" id="rSimple" hidden>${esc(s.simpler || s.gist)}</div>
     ${s.summary?.length ? `<section class="r-sum" aria-labelledby="sumTitle"><h2 id="sumTitle">The rundown</h2><ul>${s.summary.map((x) => `<li>${highlightWord(x, w?.term)}</li>`).join('')}</ul></section>` : ''}
     <div class="r-text">${String(s.full || '').split(/\n+/).filter(Boolean).map((p) => `<p>${highlightWord(p, w?.term)}</p>`).join('')}</div>
@@ -633,7 +637,7 @@ function openReader(s) {
       <button class="btn btn-ghost" id="alreadyHeard" type="button">Already heard it</button>
       <button class="btn btn-ghost vote" id="moreLikeThis" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.6 10H19a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.8 20H7"/></svg>More like this</button>
       <button class="btn btn-ghost vote" id="lessLikeThis" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 13V4H4v9zM7 13l4 7c1.5 0 2.5-1 2.2-2.6L12.6 14H19a2 2 0 0 0 2-2.3l-1.2-6A2 2 0 0 0 17.8 4H7"/></svg>Less like this</button>
-      <button class="btn btn-ghost" id="checkStory" type="button">Check this fact</button>
+      <button class="btn btn-ghost" id="checkStory" type="button">Compare sources</button>
     </div>
     <details class="studio"><summary>Why this story?</summary><p>${esc(s.feature||s.catLabel||CAT_LABEL[s.cat]||'News')} · ${s.sources?.length||0} sources${s.update?' · Follow-up':''}${s.importance?' · Editorial priority '+esc(s.importance)+'/10':''}</p><button class="link-btn" id="tuneTopic">Follow or mute a topic</button></details>
     <div id="storyReview"  aria-live="polite"></div>`;
@@ -749,7 +753,7 @@ document.addEventListener('keydown', (e) => {
 /* ---------------- audio player ---------------- */
 // The show plays as ONE continuous file with chapter markers, so iPhones keep
 // going with the screen locked or in the car.
-const audio = $('#audio');
+const audio = mediaPlayer($('#audio'),toast);
 let speed = store.get('speed', 1);
 let fullMode = false;
 let lastChapter = -1;
@@ -776,7 +780,7 @@ function buildQueue() {
   }
   const segs = [];
   const add = (seg, id = seg?.id) => {
-    if (seg?.audio?.url) segs.push({ id: seg.id, url: seg.audio.url, ...label(id) });
+    if (seg?.audio?.url) segs.push({ id: seg.id, url: seg.audio.url, seconds:seg.audio.seconds, group:id, ...label(id) });
   };
   const parts = (seg) => seg?.parts?.forEach((part) => add(part, seg.id));
   add(b.intro);
@@ -816,7 +820,7 @@ function savePlayback() {
     savePlayback.last=Date.now();
     api('/api/studio?slot=progress',{method:'POST',quiet:true,json:{date:queueEdition,id:queue[qIndex].id,time,at:Date.now()}}).catch(()=>{});
   }
-  store.set(progressKey(queueEdition, queueVariant), { date: queueEdition, id: queue[qIndex].id, index: qIndex, time, abs: audio.currentTime, clips: queueKind === 'cut' ? queue.map((clip) => clip.storyId).filter(Boolean) : undefined });
+  store.set(progressKey(queueEdition, queueVariant), { date: queueEdition, id: queue[qIndex].id, index: qIndex, time, abs: audio.currentTime+(localSource(audio.src)?queue.slice(0,qIndex).reduce((n,x)=>n+(x.seconds||0),0):0), clips: queueKind === 'cut' ? queue.map((clip) => clip.storyId).filter(Boolean) : undefined });
 }
 function startBriefing(index = 0, offset = 0) {
   if (spoilersHidden()) { playCut('full'); return; }
@@ -928,7 +932,7 @@ audio.addEventListener('timeupdate', () => {
 });
 function updateDriveProgress() {
   const p = playbackProgress();
-  const total = briefing?.full?.seconds;
+  const total = briefing?.full?.seconds||briefing?.totalSeconds;
   $('#driveFill').style.width = p && briefing && p.date === bkey() && total ? `${Math.min(100, ((p.abs || 0) / total) * 100)}%` : '0';
 }
 
@@ -1021,7 +1025,7 @@ setInterval(() => { if (document.visibilityState === 'visible') loadTicker(); },
 
 /* ---------------- listening lengths ---------------- */
 let cutRequest = 0;
-const speakText = (text) => api('/api/speak', { method: 'POST', json: { text }, quiet: true }).catch(() => null);
+const speakText = async text=>({ok:true,url:deviceURL(text)});
 function renderListeningLength() {
   const length = store.get('listeningLength', 'full');
   $$('#lengthSeg button').forEach((button) => {
@@ -1453,7 +1457,7 @@ $('#carSwitchEdition').addEventListener('click', async (event) => {
   let next = store.get(`lastBriefing.${target}`, null);
   if (next?.date !== currentHoustonDate()) next = await loadBriefing();
   if (!next || (next.edition || 'am') !== target) { toast('That show isn’t ready yet.'); return; }
-  briefing = next;
+  briefing = prepareEpisode(next);
   const progress = playbackProgress();
   if (priorKind === 'cut' || spoilersHidden()) playCut(priorLength, { resume: true });
   else {
@@ -1499,7 +1503,8 @@ $('#playDrive').addEventListener('click', () => {
   const length = store.get('listeningLength', 'full');
   if (length !== 'full' || spoilersHidden()) { playCut(length, { resume: true }); return; }
   const p = resumable();
-  if (p) startBriefing(p.index, Math.max(0, p.time - 3)); else startBriefing(0, 0);
+  const index=p?buildQueue().findIndex(x=>x.id===p.id):-1;
+  if(index>=0) startBriefing(index,Math.max(0,p.time-3)); else startBriefing(0,0);
 });
 $('#startOver').addEventListener('click', () => { startBriefing(0, 0); store.set(progressKey(bkey()), null); renderDriveCard(); });
 // Pick up where she stopped: same day's show, at least 20 seconds in.
@@ -1572,7 +1577,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) load
 /* ---------------- offline audio ---------------- */
 async function cacheAudio(manual = false) {
   if (!briefing || !('caches' in window)) return;
-  const urls = [...new Set(buildQueue().map((s) => s.url))];
+  const urls = [...new Set(buildQueue().map((s) => s.url).filter(u=>!localSource(u)))];
+  if(!urls.length && briefing.freeMode){$('#offlineState').textContent='Device edition · Scripts use installed voices. Make an MP3 in AI & usage for a separate file.';return;}
   if(!urls.length){$('#offlineState').textContent='No audio available to download.';return;}
   const editionKey=bkey();
   const el = $('#offlineState');
@@ -1670,7 +1676,7 @@ function renderLive() {
 async function speakItem(it, btn) {
   btn.classList.add('busy');
   try {
-    const d = await api('/api/speak', { method: 'POST', json: { text: `${it.title}. ${distinctContext(it.gist, it.title)}` } });
+    const d = await speakText(it.title+'. '+distinctContext(it.gist,it.title));
     if (d.locked) return;
     if (!d.ok) throw new Error(d.error);
     queueKind = 'single'; fullMode = false;
@@ -2154,7 +2160,7 @@ function renderEpisodeCard(){
   card.replaceChildren();
   if(!briefing){ card.innerHTML='<p class="episode-meta">Today’s show isn’t ready yet.</p>'; return; }
   const count=visibleStories(briefing.stories).length;
-  const mins=Math.ceil((briefing.full?.seconds||0)/60);
+  const mins=Math.ceil((briefing.full?.seconds||briefing.totalSeconds||0)/60);
   const day=new Date(briefing.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
   const play=document.createElement('button');
   play.type='button';play.className='episode-play';play.setAttribute('aria-label','Play the full episode');
@@ -2176,7 +2182,7 @@ function renderEpisodeCard(){
 async function archive(date){
   const day=date.slice(0,10);
   const r=await api('/api/briefing?date='+day+'&edition='+(date.endsWith('-pm')?'pm':'am'),{quiet:true}).catch(()=>null);
-  return r?.briefing?.date===day?r.briefing:null;
+  return r?.briefing?.date===day?prepareEpisode(r.briefing):null;
 }
 function playSingle(q,offset=0) {
   savePlayback();queue=[q];queueKind='single';queueEdition='';fullMode=false;playAt(0,offset);radioLibrary();
@@ -2246,11 +2252,12 @@ $('#fit').onclick=async e=>{
 };
 function speakOverShow(text){
   const speech=window.speechSynthesis;
-  if(!speech || speech.speaking) return;
+  if(!speech || (speech.speaking&&!localSource(audio.src))) return;
+  if(!localVoices().length)return toast('Choose an installed English voice under You.');
   const q=queue[qIndex],resume=!audio.paused,deadline=sleepUntil;
   if(resume) audio.pause();
   const line=new SpeechSynthesisUtterance(text);
-  line.lang='en-US';
+  line.lang='en-US';line.voice=localVoices()[0]||null;
   line.onend=line.onerror=()=>{if(resume && q===queue[qIndex] && audio.paused && !audio.ended && (!deadline || Date.now()<deadline)) audio.play().catch(()=>toast('Tap play to resume'));};
   speech.speak(line);
 }
@@ -2312,6 +2319,7 @@ for(const id of ['commuteDirection','routePolicy']) $('#'+id).addEventListener('
 
 function displayPrefs(){
   digest();
+  freeReport(briefing);
   document.body.classList.toggle('larger',store.get('larger',false));
   const target=store.get('driveFirst',false)?$('#bubbles'):$('#headlineBackup');
   const ids=['editionSeg','drive'];
@@ -2334,7 +2342,7 @@ function fillMix(profile){
   $$('[data-weight]').forEach(el=>el.oninput=()=>el.nextElementSibling.value=el.value);
   $('#follow').value=(profile.follow||[]).join(', ');
   $('#muted').value=(profile.muted||[]).filter(m=>m.until>Date.now()).map(m=>m.term).join(', ');
-  for(const id of ['moment','genre','mood','limit','costLimit']) $('#'+id).value=profile[id]??(id.endsWith('imit')?0:'');
+  for(const id of ['moment','genre','mood']) $('#'+id).value=profile[id]??(id.endsWith('imit')?0:'');
   $('#textOnly').checked=!!profile.textOnly;
 }
 fillMix(store.get('profile',{}));
@@ -2350,7 +2358,7 @@ $('#studioForm').onsubmit=async e=>{
   const profile={mix:Object.fromEntries($$('[data-weight]').map(x=>[x.dataset.weight,+x.value])),
     follow:split('follow'),muted:split('muted').map(term=>({term,until:Date.now()+7*86400000})),
     genre:$('#genre').value,mood:$('#mood').value,moment:$('#moment').value,
-    limit:+$('#limit').value,costLimit:+$('#costLimit').value,textOnly:$('#textOnly').checked};
+    limit:0,costLimit:0,textOnly:$('#textOnly').checked};
   if(!Object.values(profile.mix).some(Boolean)) return toast('Keep at least one category.');
   const r=await api('/api/studio',{method:'POST',json:profile,quiet:true}).catch(()=>null);
   if(r?.locked){askPasscode(()=>$('#studioForm').requestSubmit());return;}
@@ -2417,7 +2425,7 @@ function revealDaily(){
 }
 async function readAloud(text){
   if(window.speechSynthesis){
-    if(speechSynthesis.speaking){speechSynthesis.cancel();return;}
+    if(speechSynthesis.speaking&&!localSource(audio.src)){speechSynthesis.cancel();return;}
     speakOverShow(text);return;
   }
   const r=await speakText(text);
@@ -2454,7 +2462,7 @@ async function prepareFollowingClip(){
   const clip=queue[qIndex+1];
   if(preparedClip!==clip && preparedClip!==activeClip) releaseClip(preparedClip);
   preparedClip=clip;
-  if(!store.get('levelAudio',false)||queueKind!=='cut'||!clip||clip.localUrl||clip.preparing||
+  if(localSource(clip?.url)||!store.get('levelAudio',false)||queueKind!=='cut'||!clip||clip.localUrl||clip.preparing||
      !window.OfflineAudioContext||navigator.connection?.saveData) return;
   clip.preparing=true;
   try{
@@ -2477,3 +2485,52 @@ async function prepareFollowingClip(){
   }catch{/* The original MP3 is always available to the player. */}
   finally{clip.preparing=false;}
 }
+
+function freeReport(b){
+  const node=$('#freeReport');
+  if(!node)return;
+  node.textContent=b?.freeMode ? 'This show used zero AI requests. '+b.stories.filter(s=>s.gist).length+' of '+b.stories.length+' stories have publisher details. '+b.stories.filter(s=>s.sources?.length>1).length+' have additional sources.' :
+    'Free mode applies to new shows. Previous recordings stay available.';
+}
+function loadVoiceChoices(){
+  for(const id of ['mayaVoice','theoVoice']){
+    const el=$('#'+id);el.replaceChildren(new Option('Automatic',''));
+    for(const v of localVoices())el.add(new Option(v.name+' · '+v.lang,v.name));
+    el.value=store.get(id,'');
+    el.onchange=()=>store.set(id,el.value);
+  }
+}
+loadVoiceChoices();
+window.speechSynthesis?.addEventListener?.('voiceschanged',loadVoiceChoices);
+$('#previewHosts').onclick=()=>{
+  savePlayback();audio.pause();queueKind='cut';queueEdition='';queueVariant='preview';fullMode=false;
+  queue=[{id:'preview-maya',title:'Maya',kicker:'Voice preview',url:deviceURL('Welcome to Plugged In. I’m Maya. Ready for the drive?')},
+    {id:'preview-theo',title:'Theo',kicker:'Voice preview',url:deviceURL('And I’m Theo. I’ve got the music and the short route home.','theo')}];
+  playAt(0);
+};
+let localWorker;
+$('#makeLocal').onclick=()=>{
+  const status=$('#localStatus'),btn=$('#makeLocal'),link=$('#localSave');
+  const stop=()=>{localWorker?.terminate();localWorker=null;btn.textContent='Make a Kokoro MP3';};
+  if(localWorker){stop();status.textContent='Stopped. Finished clips can be reused.';return;}
+  if(!briefing || briefing.textOnly){status.textContent='Select a show and turn off Reading only first.';return;}
+  const editionKey=bkey();
+  const clips=[briefing.intro,briefing.drive,...visibleStories(briefing.stories).flatMap(s=>spoilersHidden()?[s]:[s,s.toss]),!spoilersHidden()&&briefing.scoreboard,
+    ...[briefing.buzz,briefing.spark,briefing.trivia,briefing.mystery].flatMap(s=>s?.parts||[]),briefing.lightning,briefing.outro]
+    .filter(c=>c?.script&&(!spoilersHidden()||!sportsSpoiler(c))).map(({script,host})=>({script,host}));
+  if(!clips.length){status.textContent='No script in this edition.';return;}
+  const failed=()=>{stop();status.textContent='Rendering unavailable here. Use installed voices, or retry on Wi-Fi in a desktop browser.';};
+  try{
+    if(link.href)URL.revokeObjectURL(link.href);
+    link.hidden=true;btn.textContent='Cancel recording';status.textContent='Preparing the show…';
+    localWorker=new Worker('/kokoro-worker.js',{type:'module'});
+    localWorker.onerror=failed;
+    localWorker.onmessage=({data})=>{
+      if(data.error)return failed();
+      if(data.status){status.textContent=data.status;return;}
+      stop();link.href=URL.createObjectURL(data.file);link.download='Plugged-In-'+editionKey+'.mp3';link.hidden=false;
+      status.textContent='Your recording is ready. Save it before closing this page.';
+    };
+    localWorker.postMessage(clips);
+  }catch{failed();}
+};
