@@ -532,7 +532,7 @@ function sparkHTML(sp) {
   const cards = [];
   if (sp.quote) cards.push(`<article class="spk spk-quote"><span class="spk-k">Quote of the day</span><blockquote>${esc(sp.quote.text)}</blockquote><p class="spk-by">${esc(sp.quote.by)}${sp.quote.source ? `<span class="spk-src">, ${esc(sp.quote.source)}</span>` : ''}</p>${sp.quote.context ? `<p class="spk-note">${esc(sp.quote.context)}</p>` : ''}${sparkSourceLink(sp.quote.link)}</article>`);
   if (sp.fact) cards.push(`<article class="spk spk-fact"><span class="spk-k">Fun fact</span><h3>${esc(sp.fact.title)}</h3><p>${esc(sp.fact.text)}</p>${sparkSourceLink(sp.fact.link)}</article>`);
-  if (sp.poem) cards.push(`<article class="spk spk-poem"><span class="spk-k">A moment before the day${sp.poem.form ? `, ${esc(sp.poem.form.toLowerCase())}` : ''}</span>${sp.poem.title ? `<h3>${esc(sp.poem.title)}</h3>` : ''}<div class="spk-lines">${sp.poem.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</div><p class="spk-note">${sp.poem.author ? esc(sp.poem.author) : 'Written for today’s show'}</p></article>`);
+  if (sp.poem) cards.push(`<article class="spk spk-poem"><span class="spk-k">A moment before the day</span>${sp.poem.title ? `<h3>${esc(sp.poem.title)}</h3>` : ''}<div class="spk-lines">${sp.poem.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</div><p class="spk-note">${sp.poem.author ? esc(sp.poem.author) : 'Written for today’s show'}</p></article>`);
   if (sp.book) cards.push(`<article class="spk spk-book"><span class="spk-k">${sp.book.owned ? 'From your Book Nook' : 'Book pick'}</span><div class="spk-bookhead"><div class="spk-cover" aria-hidden="true"><b>${esc(sp.book.title)}</b><i>${esc(sp.book.author)}</i></div><div><h3>${esc(sp.book.title)}</h3><p class="spk-by">${esc(sp.book.author)}${sp.book.year ? `, ${esc(sp.book.year)}` : ''}</p></div></div><p>${esc(sp.book.blurb || sp.book.review)}</p>${sp.book.takeaway ? `<p class="spk-note">${esc(sp.book.takeaway)}</p>` : ''}${bookActions(sp.book)}</article>`);
   cards.forEach((c, i) => { cards[i] = c.replace(/^(<article class="[^"]+">)([\s\S]*)(<\/article>)$/, '$1<div class="spk-in">$2</div>$3'); });
   return `<section class="spark" aria-labelledby="sparkTitle">
@@ -1712,7 +1712,10 @@ const dueWords = (words = store.get('words', [])) => words.filter((w) => (w.due 
 function strengthDots(box = 0) { return `<span class="dots-strength" aria-label="Strength ${box} of 5">${[1, 2, 3, 4, 5].map((n) => `<i class="${n <= box ? 'on' : ''}"></i>`).join('')}</span>`; }
 /* ---------------- play: riddle, trivia, mystery ---------------- */
 function renderGames() {
+  // The case plays in the morning show; keep it playable in the evening too.
+  const am = store.get('lastBriefing.am', null);
   const g = {...briefing?.games,joke:showJoke()};
+  if (!g.mystery && am?.date === briefing?.date && am?.games?.mystery) g.mystery = am.games.mystery;
   const date = bkey();
   const box = $('#games');
   headlineGame();
@@ -2082,12 +2085,13 @@ $('#rateSegment').onclick = () => {
 // Radio library. Rows use text nodes so publisher text never becomes markup.
 function radioRow(root,title,caption,action) {
   const b=document.createElement('button'),s=document.createElement('small');
-  b.type='button';b.className='radio-row';s.textContent=caption;b.append(s,title);
+  const t=document.createElement('span');t.className='radio-title';t.textContent=title;
+  b.type='button';b.className='radio-row';s.textContent=caption||'';b.append(t);if(caption)b.append(s);
   b.disabled=!action;b.onclick=action;root.append(b);
 }
 function digest(){
   const root=$('#freshList');
-  $('#dailyLaugh').hidden=!briefing;
+  $('#dailyLaugh').hidden=true; // the joke lives in the show and the Play tab
   if(briefing && $('#jokeQuestion').textContent!==showJoke().setup){
     $('#jokeQuestion').textContent=showJoke().setup;
     $('#answerText').hidden=true;$('#revealDaily').textContent='Reveal punchline';
@@ -2103,12 +2107,20 @@ function radioLibrary() {
   const root=$('#library');
   root.replaceChildren();
   const heading=text=>{const h=document.createElement('h2');h.textContent=text;root.append(h);};
-  if(queue.length) {
-    heading('In the player');
-    queue.slice(qIndex).forEach((q,i)=>radioRow(root,q.title,i?'Up next':audio.paused?'Resume':'Playing',()=>{
-      if(i) playAt(qIndex+i); else if(audio.paused) audio.play().catch(()=>toast('Tap play to continue'));else audio.pause();
+  renderEpisodeCard();
+  // Only what's playing now; the full lineup is listed once, under the show.
+  const now=queue[qIndex];
+  if(now){
+    heading('Now playing');
+    radioRow(root,now.title,audio.paused?'Paused · tap to resume':'Playing · tap to pause',()=>{
+      if(audio.paused) audio.play().catch(()=>toast('Tap play to continue'));else audio.pause();
       radioLibrary();
-    }));
+    });
+  }
+  const stories=visibleStories(briefing?.stories);
+  if(stories.length){
+    heading('In this show');
+    stories.forEach(s=>radioRow(root,s.headline,[s.catLabel,heardSet().has(s.id)?'Heard':'',s.audio?.seconds?Math.ceil(s.audio.seconds/60)+' min':'Read'].filter(Boolean).join(' · '),()=>s.audio?.url?listenTo(s.id):openReader(s)));
   }
   const marks=store.get('marks',[]).filter(m=>!spoilersHidden() || m.safe);
   if(marks.length) {
@@ -2122,13 +2134,36 @@ function radioLibrary() {
       book.read=!book.read;store.set('bookshelf',books);radioLibrary();
     }));
   }
-  heading(briefing?(briefing.edition==='pm'?'Drive home':'Morning show')+' · '+briefing.date:'Waiting for the show');
-  if(briefing){
-    radioRow(root,'Joke of the day',showJoke().setup,tellJoke);
-    if(briefing.full?.url&&!spoilersHidden()) radioRow(root,'Play full episode',Math.ceil((briefing.full.seconds||0)/60)+' min',()=>startBriefing());
-    if(!briefing.stories.length) radioRow(root,'Listen to publisher headlines','Source roundup',readHeadlines);
+}
+// One card for the show you're looking at, with a plain Morning / Drive home switch.
+function renderEpisodeCard(){
+  const card=$('#episodeCard'); if(!card) return;
+  const pm=briefing?.edition==='pm';
+  $$('#listenEdition button').forEach(b=>{
+    const on=(b.dataset.ed==='pm')===pm && Boolean(briefing);
+    b.classList.toggle('is-on',on);b.setAttribute('aria-pressed',String(on));
+    b.onclick=()=>{ if(on) return; edition=b.dataset.ed; loadBriefing(); };
+  });
+  card.replaceChildren();
+  if(!briefing){ card.innerHTML='<p class="episode-meta">Today’s show isn’t ready yet.</p>'; return; }
+  const count=visibleStories(briefing.stories).length;
+  const mins=Math.ceil((briefing.full?.seconds||0)/60);
+  const day=new Date(briefing.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  const play=document.createElement('button');
+  play.type='button';play.className='episode-play';play.setAttribute('aria-label','Play the full episode');
+  play.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+  play.disabled=!(briefing.full?.url&&!spoilersHidden());play.onclick=()=>startBriefing();
+  const text=document.createElement('div');
+  const h=document.createElement('p');h.className='episode-title';h.textContent=pm?'Drive home':'Morning show';
+  const m=document.createElement('p');m.className='episode-meta';
+  m.textContent=[day,mins?mins+' min':'',count?count+(count===1?' story':' stories'):''].filter(Boolean).join(' · ');
+  text.append(h,m);card.append(play,text);
+  if(!count){
+    const note=document.createElement('p');note.className='episode-note';
+    note.textContent='No full stories made it into this one. You can hear the publisher headlines instead.';
+    const more=document.createElement('button');more.type='button';more.className='link-btn';more.textContent='Hear publisher headlines';more.onclick=readHeadlines;
+    card.append(note,more);
   }
-  visibleStories(briefing?.stories).forEach(s=>radioRow(root,s.headline,[heardSet().has(s.id)?'Heard':s.catLabel,s.audio?.seconds?Math.ceil(s.audio.seconds/60)+' min':'Read'].join(' · '),()=>s.audio?.url?listenTo(s.id):openReader(s)));
 }
 async function archive(date){
   const day=date.slice(0,10);

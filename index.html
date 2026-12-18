@@ -89,7 +89,7 @@
 
     <details class="studio" id="digest" hidden><summary>Since you last listened</summary><div id="freshList"></div></details>
     <button type="button" class="btn" id="headlineBackup" hidden>Listen to publisher headlines</button>
-    <section class="studio" id="dailyLaugh" hidden><h3>Joke of the day</h3><p id="jokeQuestion"></p>
+    <section class="studio" id="dailyLaugh" hidden data-retired><h3>Joke of the day</h3><p id="jokeQuestion"></p>
     <p id="answerText" hidden></p><div class="drive-actions"><button class="btn btn-ghost" id="revealDaily">Reveal punchline</button><button class="link-btn" id="playDaily">Hear joke</button></div></section>
     <div id="nextGames"   class="next-games" hidden></div>
     <div id="sparkWrap"></div>
@@ -111,12 +111,21 @@
 
   <!-- ============ LIVE ============ -->
   <section class="view" id="view-listen">
-    <header class="top"><div><p class="top-date">Your radio library</p><h1 class="top-title">Listen</h1></div></header>
-    <div class="drive-actions"><button class="btn" id="fit">Fit my drive</button><button class="btn btn-ghost" id="bookmark">Bookmark audio</button><button class="btn btn-ghost" data-open="saved">Saved stories</button></div>
-    <div class="studio"><label>Sleep timer <select id="sleep"><option value="0">Off</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="45">45 minutes</option></select></label>
-    <button class="link-btn" id="syncResume">Resume from another device</button><p class="hint" id="sleepStatus"></p></div>
-    <button class="btn" id="extendShow" hidden></button><div id="library"></div>
-    <details class="studio"><summary>Past episodes</summary><label>Date <input type="date" id="archiveDate"></label>
+    <header class="top"><div><h1 class="top-title">Listen</h1></div></header>
+    <div class="seg listen-seg" id="listenEdition" role="group" aria-label="Which show">
+      <button type="button" data-ed="am">Morning show</button><button type="button" data-ed="pm">Drive home</button>
+    </div>
+    <div class="episode" id="episodeCard"></div>
+    <button class="btn" id="extendShow" hidden></button>
+    <div id="library"></div>
+    <details class="studio tools" id="listenTools"><summary>Listening tools</summary>
+      <div class="tool-row"><div><p class="tool-name">Fit my drive</p><p class="hint">Trim today’s show to your live drive time.</p></div><button class="btn btn-small" id="fit">Fit</button></div>
+      <div class="tool-row"><div><p class="tool-name">Bookmark this moment</p><p class="hint">Save where you are in the episode.</p></div><button class="btn btn-small btn-ghost" id="bookmark">Save</button></div>
+      <div class="tool-row"><div><p class="tool-name">Saved stories</p><p class="hint">Stories you kept to read later.</p></div><button class="btn btn-small btn-ghost" data-open="saved">Open</button></div>
+      <label class="tool-row"><span><span class="tool-name">Sleep timer</span><span class="hint" id="sleepStatus"></span></span><select id="sleep"><option value="0">Off</option><option value="10">10 min</option><option value="20">20 min</option><option value="45">45 min</option></select></label>
+      <div class="tool-row"><div><p class="tool-name">Resume from another device</p><p class="hint">Pick up where you stopped on your other phone or computer.</p></div><button class="btn btn-small btn-ghost" id="syncResume">Resume</button></div>
+    </details>
+    <details class="studio tools"><summary>Past episodes</summary><label>Date <input type="date" id="archiveDate"></label>
     <select id="archiveEdition" aria-label="Show"><option value="am">Morning</option><option value="pm">Drive home</option></select>
     <button class="btn" id="archiveLoad">Find episode</button><input id="archiveSearch" type="search" placeholder="Search this episode" aria-label="Search episode"><div id="archiveResults"></div></details>
   </section>

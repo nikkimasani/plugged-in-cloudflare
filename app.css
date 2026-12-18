@@ -670,3 +670,30 @@ body.larger :is(.r-text,.radio-row,.drive-meta,.drive-wx,.feat p){font-size:19px
 #view-today[data-pm=true] .drive :is(.drive-meta,.drive-wx,.hint,.drive-traffic,.drive-title){color:#fff}
 #view-today .drive-text{min-width:0}
 .drive .drive-meta,.drive .drive-title{white-space:normal;overflow-wrap:anywhere;overflow:visible}
+
+/* Listen: one episode card, one list, tools tucked away */
+#view-listen .top{margin-bottom:6px}
+.listen-seg{margin:4px 0 14px}
+.listen-seg button{flex:1;text-align:center;padding:10px 12px}
+.episode{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:4px 14px;background:var(--surface);border-radius:20px;padding:16px;margin-bottom:8px}
+.episode-play{grid-row:span 2;width:56px;height:56px;border-radius:50%;border:0;background:var(--accent);color:#fff;display:grid;place-items:center}
+.episode-play svg{fill:currentColor;stroke:none;width:24px;height:24px;margin-left:3px}
+.episode-play:disabled{opacity:.4}
+.episode-title{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+.episode-meta{margin:0;color:var(--muted);font-size:14px}
+.episode-note{grid-column:1/-1;margin:10px 0 0;color:var(--ink-2);font-size:15px}
+.episode .link-btn{grid-column:1/-1;justify-self:start;padding:6px 0 0}
+#library h2{margin:26px 0 2px;font-size:13px;font-weight:650;color:var(--muted);letter-spacing:.01em}
+.radio-row{padding:13px 0}
+.radio-title{display:block;font-weight:600;font-size:16px;line-height:1.35}
+.radio-row small{margin:3px 0 0;font-size:13px}
+.tools{padding:0 16px;margin:22px 0 10px}
+.tools summary{padding:15px 0;font-size:16px;font-weight:650;list-style-position:inside}
+.tools[open] summary{border-bottom:1px solid var(--line)}
+.tool-row{display:flex!important;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;margin:0!important;border-bottom:1px solid var(--line)}
+.tool-row:last-child{border-bottom:0}
+.tool-row p,.tool-row .hint{margin:0!important;display:block}
+.tool-name{font-weight:600;font-size:15px;display:block}
+.tool-row .hint{color:var(--muted);font-size:13px;margin-top:2px!important}
+.tool-row .btn{flex:none}
+.tools .tool-row select{width:auto!important;margin:0!important;flex:none}
