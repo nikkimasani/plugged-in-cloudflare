@@ -80,3 +80,11 @@ test('the joke is available between midnight and the new morning build',()=>{
   assert.deepEqual(jokeForDay(today,date,'auto').joke,stale.games.joke);
   assert.notEqual(jokeForDay(null,date,'auto').key,jokeForDay(today,date,'auto').key);
 });
+import {episodeMetadata} from '../lib/store.js';
+test('episode metadata drops audio byte arrays without losing links or changing the build',()=>{
+  const audio={url:'https://example.test/voice.mp3',seconds:4};
+  const original={stories:[{toss:{audio,_buf:{type:'Buffer',data:[10,20]}}}],intro:{audio,_buf:Buffer.from('sample')}};
+  assert.deepEqual(episodeMetadata(original),{stories:[{toss:{audio}}],intro:{audio}});
+  assert.equal(original.intro._buf.toString(),'sample');
+  assert.equal(original.stories[0].toss._buf.data.length,2);
+});
