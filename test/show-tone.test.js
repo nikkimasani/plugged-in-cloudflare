@@ -33,3 +33,9 @@ test('long rewrites are trimmed at a sentence, and one bad sentence does not sin
   assert.equal(tidy('Texas finished testing, Gov. Greg Abbott said. That was 715 kits. Another 900 are waiting.', src, 100), 'Texas finished testing, Gov. Greg Abbott said. That was 715 kits.');
   assert.equal(tidy('One two three. Four five six. Seven eight nine.', '', 6), 'One two three. Four five six.');
 });
+test('lineup drops the same event twice and live blogs, and opens with news', async () => {
+  const { settleLineup } = await import('../lib/studio-show.js');
+  const out = settleLineup([{ title: 'Breaking down the AP poll', cat: 'sports' }, { title: 'SpaceX Starship blasts off on a redo', cat: 'houston' },
+    { title: 'SpaceX Starship booster returns to pad', cat: 'tech' }, { title: 'Storm live updates', cat: 'top' }, { title: 'Nvidia CEO writes to staff', cat: 'money' }]);
+  assert.deepEqual(out.map((x) => x.title), ['SpaceX Starship blasts off on a redo', 'Breaking down the AP poll', 'Nvidia CEO writes to staff']);
+});
