@@ -726,3 +726,4 @@ body.larger :is(.r-text,.radio-row,.drive-meta,.drive-wx,.feat p){font-size:19px
 .tool-block #recordings:empty::after{content:'Nothing saved yet.';color:var(--muted);font-size:13px}
 .listen-box{margin-top:28px}
 .listen-box #library:empty{display:none}
+.studio textarea{display:block;width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--raise);color:inherit;font:inherit;font-size:15px;line-height:1.4;resize:vertical}

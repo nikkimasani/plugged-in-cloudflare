@@ -2367,6 +2367,7 @@ function fillMix(profile){
   $('#muted').value=(profile.muted||[]).filter(m=>m.until>Date.now()).map(m=>m.term).join(', ');
   for(const id of ['moment','genre','mood']) $('#'+id).value=profile[id]??(id.endsWith('imit')?0:'');
   $('#showMood').value=profile.showMood||'balanced';$('#textOnly').checked=!!profile.textOnly;
+  $('#pronounce').value=(profile.pronounce||[]).map(x=>x.word+' = '+x.say).join('\n');
 }
 fillMix(store.get('profile',{}));
 $('#mixPanel').ontoggle=async()=>{
@@ -2381,7 +2382,8 @@ $('#studioForm').onsubmit=async e=>{
   const profile={mix:Object.fromEntries($$('[data-weight]').map(x=>[x.dataset.weight,+x.value])),
     follow:split('follow'),muted:split('muted').map(term=>({term,until:Date.now()+7*86400000})),
     showMood:$('#showMood').value,genre:$('#genre').value,mood:$('#mood').value,moment:$('#moment').value,
-    limit:0,costLimit:0,textOnly:$('#textOnly').checked};
+    limit:0,costLimit:0,textOnly:$('#textOnly').checked,
+    pronounce:$('#pronounce').value.split('\n').map(l=>l.split('=').map(x=>x.trim())).filter(([w,say])=>w&&say&&w.length<=40&&say.length<=60).slice(0,40).map(([word,say])=>({word,say}))};
   if(!Object.values(profile.mix).some(Boolean)) return toast('Keep at least one category.');
   const r=await api('/api/studio',{method:'POST',json:profile,quiet:true}).catch(()=>null);
   if(r?.locked){askPasscode(()=>$('#studioForm').requestSubmit());return;}
