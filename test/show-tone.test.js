@@ -27,3 +27,9 @@ test('fallback says the headline once and voices stay free', () => {
   const s = make().stories[0]; assert.equal(cleanFallback(s).split('federal miscarriage investigation').length, 2);
   assert.ok(VOICES.every((v) => v.model === 'fish-audio/s3-pro-free'));
 });
+test('long rewrites are trimmed at a sentence, and one bad sentence does not sink the story', async () => {
+  const { tidy } = await import('../lib/studio-show.js');
+  const src = 'Gov. Greg Abbott said Texas finished testing 715 kits in October.';
+  assert.equal(tidy('Texas finished testing, Gov. Greg Abbott said. That was 715 kits. Another 900 are waiting.', src, 100), 'Texas finished testing, Gov. Greg Abbott said. That was 715 kits.');
+  assert.equal(tidy('One two three. Four five six. Seven eight nine.', '', 6), 'One two three. Four five six.');
+});
