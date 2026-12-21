@@ -2514,7 +2514,7 @@ async function prepareFollowingClip(){
 function freeReport(b){
   const node=$('#freeReport');
   if(!node)return;
-  node.textContent=b?.freeMode ? (b.studio?.writer?.rewritten?'Written in one Flash-Lite pass ($'+(b.studio.spend?.cost||0).toFixed(2)+' of $'+(b.studio.spend?.cap??2)+' used this month). ':'No AI writing in this show. ')+(b.voice==='fish'?'Recorded with free Fish Audio voices. ':'')+b.stories.filter(s=>s.gist).length+' of '+b.stories.length+' stories have publisher details. '+b.stories.filter(s=>s.sources?.length>1).length+' have additional sources.' :
+  node.textContent=b?.freeMode ? (b.studio?.writer?.rewritten?'Written with Gemini Flash ($'+(b.studio.spend?.cost||0).toFixed(2)+' of $'+(b.studio.spend?.cap??2)+' used this month). ':'No AI writing in this show. ')+(b.voice==='fish'?'Recorded with free Fish Audio voices. ':'')+b.stories.filter(s=>s.gist).length+' of '+b.stories.length+' stories have publisher details. '+b.stories.filter(s=>s.sources?.length>1).length+' have additional sources.' :
     'Free mode applies to new shows. Previous recordings stay available.';
 }
 function loadVoiceChoices(){
