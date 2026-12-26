@@ -34,7 +34,7 @@ test('an explicit evening audio request never substitutes the morning episode', 
   const am = { date: '2026-12-08', builtAt: '2026-12-08T08:00:00Z' };
   const pm = { date: '2026-12-08', edition: 'pm', full: { url: 'evening.mp3' } };
   const storage = new Map([['briefings/2026-12-08.json', am]]);
-  mock.module('../lib/store.js', { exports: { loadJSON: async (path) => storage.get(path) } });
+  mock.module('../lib/store.js', { exports: { loadJSON: async (path) => storage.get(path), sealOldFiles: async () => null } });
   t.after(() => mock.restoreAll());
   const { default: handler } = await import('../lib/handlers/briefing.js');
   const get = (edition) => handler({ query: { edition } }, { setHeader() {}, status() { return this; }, json(body) { return body; } });

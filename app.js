@@ -74,6 +74,9 @@ $('#lockForm').addEventListener('submit', async (e) => {
   toast('Unlocked on this phone');
   renderSettings();
   syncInterests(true);
+  // The drive segment is only sent to an unlocked phone.
+  loadPrefs();
+  loadBriefing();
   if (action) action();
   else loadTraffic();
 });
@@ -170,7 +173,8 @@ async function loadBriefing() {
   if (!briefing) $('#featured').innerHTML = '<div class="feat skeleton"></div>';
   let data = null;
   try {
-    const r = await appRequest(`/api/briefing?edition=${requested}`, { cache: 'no-store' });
+    const key = store.get('key', '');
+    const r = await appRequest(`/api/briefing?edition=${requested}`, { cache: 'no-store', headers: key ? { 'x-pi-key': key } : {} });
     if (!r.ok) throw new Error('Briefing unavailable');
     data = await r.json();
     if (data.briefing) {
@@ -2003,7 +2007,7 @@ async function savePrefs(patch) {
   } catch { toast('That setting didn’t save. Try again.'); }
 }
 async function loadPrefs() {
-  try { const d = await (await appRequest('/api/prefs', { cache: 'no-store' })).json(); if (d.ok) { store.set('routePolicy', d.prefs.routePolicy || 'default'); store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); store.set('homeTime', d.prefs.homeTime || '17:00'); store.set('pmShow', d.prefs.pmShow !== false); renderSettings(); } } catch {}
+  try { const d = await api('/api/prefs', { quiet: true }); if (d.ok) { store.set('routePolicy', d.prefs.routePolicy || 'default'); store.set('count', d.prefs.count); store.set('weekend', d.prefs.weekend || 'light'); store.set('homeTime', d.prefs.homeTime || '17:00'); store.set('pmShow', d.prefs.pmShow !== false); renderSettings(); } } catch {}
 }
 $('#hideScores').addEventListener('change', (event) => {
   store.set('hideScores', event.currentTarget.checked);
