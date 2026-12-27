@@ -12,7 +12,7 @@ test('only the show writer may spend, only on cheap models, and never paid voice
   assert.equal((await audition(req,{})).ok,false);
   assert.equal(network.mock.callCount(),0);
   const ai=await import('../lib/ai.js');
-  assert.ok(['google/gemini-2.5-flash-lite','google/gemini-2.5-flash'].includes(ai.TEXT_MODEL));
+  assert.ok(['google/gemini-3.5-flash-lite','google/gemini-3.8-flash'].includes(ai.TEXT_MODEL));
   assert.ok(ai.MONTHLY_CAP_USD<=5);
   assert.ok(ai.VOICES.every(v=>v.model==='fish-audio/s3-pro-free'));
 });

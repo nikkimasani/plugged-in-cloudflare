@@ -38,7 +38,7 @@ Both are listed as cards in Nikki's Toolbox.
 - **Trending tab**: Bluesky trending topics (top post and top reply each) and the Reddit front page, plus a button to hear the spoken rundown.
 - **Alexa**: `GET /api/alexa?k=TOKEN` is an Alexa Flash Briefing feed of the newest show (token is the same as the private podcast feed; `/api/podcast?info=1` shows both).
 - **What the internet's talking about**: after the stories (morning and drive home), Theo and Maya run through the top three Bluesky trends and Reddit front-page posts (no politics, tragedies or crude stuff). `GET /api/build?mode=buzz&key=…` adds it to today's show.
-- **Standards pass**: after the stories are written, a stronger model (`google/gemini-2.5-pro`) checks every script and rewrites any that break the tone rules (no sympathy framing for offenders, no quips on serious news, no opinions). `GET /api/build?mode=retone&key=…` runs it on today's show.
+- **Standards pass**: after the stories are written, the writing model checks every script and rewrites any that break the tone rules (no sympathy framing for offenders, no quips on serious news, no opinions). `GET /api/build?mode=retone&key=…` runs it on today's show.
 - **Five letters**: a daily five-letter word puzzle (six tries, on-screen keyboard, hint, word list in `words5.json`). **Two truths and a lie**: a daily topic with three statements, read in the sign-off; tap the lie in Play to see the answer. The joke punchline and riddle answer stay hidden behind Reveal/Hide toggles.
 - **After-work idea** (drive-home show): a happy hour pick from `lib/happyhours.js` (spots near the office plus current deals from CultureMap's fall 2026 roundup), suggested in the sign-off and shown on Today.
 - **Reddit**: a "Trending on Reddit" list on Today and Reddit posts as story sources. Reddit blocks anonymous server requests and no longer lets new accounts create API apps, so it comes from Reddit's own trending email (Reddit's Daily Digest and Breaking news emails from noreply@redditmail.com; chat, reply, follower and account emails are skipped) through the Gmail script, split into posts like any newsletter. If Reddit API keys ever become available, `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` switch on the direct front page and r/houston instead.
@@ -73,7 +73,7 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `lib/sources.js` | Every feed, by section. Newsletters (Morning Brew, The Rundown AI, Lenny's Newsletter, Tech Scoop) use their public web feeds; Houston Chronicle comes through Google News |
 | `lib/feeds.js` | RSS/Atom fetch and parse, dedupe, article text extraction, story photos (feed images, then the article's share image) |
 | `lib/briefing.js` | Plan → write → voice → join pipeline, plus the morning top-up |
-| `lib/ai.js` | Vercel AI Gateway: `google/gemini-2.5-flash` for writing; Fish Audio S3 Pro voices (free endpoint for automatic audio); per-model pacing and retries |
+| `lib/ai.js` | Vercel AI Gateway: `google/gemini-3.5-flash-lite` for writing; Fish Audio S3 Pro voices (free endpoint for automatic audio); per-model pacing and retries |
 | `lib/drive.js` | Houston weather (Open-Meteo), NWS alerts and road headlines for the drive segment |
 | `lib/inbox.js` | Stores newsletters from Gmail and turns them into feed items |
 | `lib/notify.js` | Web push to subscribed phones |
@@ -126,7 +126,6 @@ Nightly pipeline (`lib/briefing.js`): fetch feeds and Gmail newsletters → plan
 | `INBOX_KEY` | Shared with the Gmail Apps Script |
 | `AI_GATEWAY_API_KEY` | Optional. On Vercel the function's OIDC token is used instead |
 | `PLUGGED_TEXT_MODEL` | Optional writing-model override |
-| `PLUGGED_MYSTERY_MODEL` | Optional model for mysteries, the morning spark and the standards pass (default `google/gemini-2.5-pro`) |
 | `GOODREADS_USER_ID` | Optional. Her Goodreads user number, for book picks from her shelves |
 | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | Optional. Reddit API "script" app for the front page and r/houston |
 | `PLUGGED_TTS_GAP_MS` | Optional. Spacing between voice requests per model (default 12500 ms, which fits 5 a minute) |
