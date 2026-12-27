@@ -345,7 +345,8 @@ function renderToday(data) {
   fitSpark();
 
   // More for you.
-  const rest = stories.slice(3);
+  const skipped = skippedSet(), shown = new Set(feats.map((s) => s.id));
+  const rest = byTaste(stories.filter((s) => !shown.has(s.id) && !skipped.has(s.id)));
   $('#moreHead').hidden = !rest.length;
   $('#stories').innerHTML = rest.map((s) => rowHTML(s)).join('');
   const linked = visibleStories(b.sourceHeadlines || []);
@@ -381,6 +382,31 @@ const inboxNames = (s) => [...new Set((s.sources || []).filter((x) => x.newslett
 const srcName = (s) => inboxNames(s)[0] || s.sources?.[0]?.name || '';
 const inboxChip = (s) => (inboxNames(s).length ? '<span class="inbox-chip">From your inbox</span>' : '');
 
+// "More like this" and "Skip" on each story. They work on the phone alone, so they still
+// shape the page on days with no AI writing. Votes share the key the reader uses.
+const liked = (id) => store.get(`feedback.${bkey()}.${id}`, {}).vote === 1;
+const skippedSet = () => new Set(store.get(`skipped.${bkey()}`, []));
+function byTaste(stories) {
+  const scores = interests().scores;
+  return stories.map((s, i) => ({ s, at: i - Math.max(-6, Math.min(6, scores[s.cat] || 0)) * 0.5 })).sort((a, b) => a.at - b.at).map((x) => x.s);
+}
+function likeStory(id, btn) {
+  const s = findStory(id); if (!s) return;
+  const key = `feedback.${bkey()}.${id}`, state = store.get(key, {}), on = state.vote !== 1;
+  store.set(key, { ...state, vote: on ? 1 : 0, more: on });
+  bump(s.cat, ((on ? 1 : 0) - (state.vote || 0)) * 3); syncInterests(true);
+  btn.setAttribute('aria-pressed', String(on));
+  toast(on ? `More ${CAT_LABEL[s.cat] || 'stories like this'} from now on` : 'Cleared');
+  api('/api/story-feedback', { method: 'POST', quiet: true, json: { id, vote: on ? 1 : 0, headline: s.headline, cat: s.cat, gist: s.gist } }).catch(() => null);
+}
+function skipStory(id) {
+  const s = findStory(id); if (!s) return;
+  store.set(`skipped.${bkey()}`, [...skippedSet(), id]);
+  bump(s.cat, -1);
+  document.querySelectorAll(`#stories [data-story="${CSS.escape(id)}"]`).forEach((el) => el.remove());
+  toast('Skipped');
+}
+
 function rowHTML(s, { removable = false } = {}) {
   return `<article class="row ${s.image ? '' : 'noimg'}" data-story="${s.id}" style="--cat:${CAT_COLOR[s.cat] || 'var(--accent)'}" tabindex="0">
     <div class="row-top">
@@ -398,6 +424,7 @@ function rowHTML(s, { removable = false } = {}) {
         <button class="mini ${isSaved(s.id) ? 'on' : ''}" type="button" data-save="${s.id}" aria-label="${removable ? 'Remove from Saved' : 'Save for later'}">${bookmarkSvg}</button>
       </span>
     </div>
+    ${removable ? '' : `<div class="row-taste"><button type="button" data-more="${s.id}" aria-pressed="${liked(s.id)}">More like this</button><button type="button" data-skip="${s.id}">Skip</button></div>`}
   </article>`;
 }
 
@@ -571,6 +598,8 @@ function bindStoryHandles(root) {
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(e); });
   });
   $$('[data-listen]', root).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); listenTo(b.dataset.listen); }));
+  $$('[data-more]', root).forEach((b) => b.addEventListener('click', () => likeStory(b.dataset.more, b)));
+  $$('[data-skip]', root).forEach((b) => b.addEventListener('click', () => skipStory(b.dataset.skip)));
   $$('[data-save]', root).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const s = findStory(b.dataset.save); if (s) toggleSave(s); }));
 }
 
@@ -2350,7 +2379,7 @@ function displayPrefs(){
   document.body.classList.toggle('larger',store.get('larger',false));
   const target=store.get('driveFirst',false)?$('#bubbles'):$('#headlineBackup');
   const ids=['editionSeg','drive'];
-  const actions=$('#leavingNow').parentElement;
+  const actions=$('#commuteOpen').parentElement;
   target.before(...ids.map(id=>$('#'+id)),actions,$('#offlineState'),$('#digest'));
 }
 for(const id of ['larger','driveFirst','interrupt','syncOn','toll','levelAudio','showDailyJoke']){

@@ -727,3 +727,12 @@ body.larger :is(.r-text,.radio-row,.drive-meta,.drive-wx,.feat p){font-size:19px
 .listen-box{margin-top:28px}
 .listen-box #library:empty{display:none}
 .studio textarea{display:block;width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--raise);color:inherit;font:inherit;font-size:15px;line-height:1.4;resize:vertical}
+
+/* The one thing to press on the way out the door */
+.leave-first{display:flex;align-items:center;gap:14px;width:100%;min-height:72px;margin:4px 0 14px;padding:12px 18px;border:0;border-radius:18px;background:var(--accent);color:#17130F;text-align:left;font:inherit;cursor:pointer}
+.leave-first svg{width:32px;height:32px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.leave-first b{display:block;font-size:20px;line-height:1.2;font-weight:700}
+.leave-first small{display:block;margin-top:2px;font-size:14px;font-weight:500}
+.row-taste{display:flex;gap:8px;margin-top:6px}
+.row-taste button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:none;color:var(--ink-2,var(--ink));font:inherit;font-size:14px;font-weight:600}
+.row-taste [aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
