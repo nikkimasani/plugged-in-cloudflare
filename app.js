@@ -811,7 +811,7 @@ function buildQueue() {
     if (id === 'outro') return { title: 'Riddle answer and sign-off', kicker: 'Closing with Maya' };
     const idx = b.stories.findIndex((s) => s.id === id);
     const s = b.stories[idx];
-    return { title: s?.headline || '', kicker: `${s?.feature || s?.catLabel || ''}${s?.host ? ` with ${HOST[s.host]}` : ''}`, storyId: id };
+    return { title: s?.headline || '', kicker: s?.section ? `${s.section} with Maya and Theo` : `${s?.feature || s?.catLabel || ''}${s?.host ? ` with ${HOST[s.host]}` : ''}`, storyId: id };
   };
   if (b.full?.url && b.full.chapters?.length) {
     return b.full.chapters.map((c) => ({ id: c.id, url: b.full.url, start: c.start, end: c.end, ...label(c.id) }));
@@ -1543,6 +1543,12 @@ $('#podcastCopy').addEventListener('click', async () => {
   const d = await api('/api/podcast?info=1');
   if (!d.ok) return;
   try { await navigator.clipboard.writeText(d.url); toast('Feed link copied'); } catch { prompt('Copy this feed link', d.url); }
+});
+
+$('#siriCopy').addEventListener('click', async () => {
+  const d = await api('/api/podcast?info=1');
+  if (!d.ok) return;
+  try { await navigator.clipboard.writeText(d.latest); toast('Siri link copied'); } catch { prompt('Copy this link', d.latest); }
 });
 
 $('#pcPlay').addEventListener('click', () => (audio.paused ? audio.play() : audio.pause()));

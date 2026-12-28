@@ -2,7 +2,8 @@
 export const deviceURL=(text,host='maya')=>'speech:'+host+':'+text;
 export const localSource=url=>typeof url==='string' && url.startsWith('speech:');
 export function prepareEpisode(b){
-  if(!b || b.textOnly || b.full?.url)return b;
+  // A show the hosts recorded never drops into the phone's voice part way through.
+  if(!b || b.textOnly || b.full?.url || b.voice==='fish')return b;
   const parts=[b.intro,b.drive,...(b.stories||[]).flatMap(s=>[s,s.toss]),b.scoreboard,b.lightning,...[b.buzz,b.spark,b.trivia,b.mystery].flatMap(x=>x?.parts||[]),b.outro];
   for(const part of parts){
     if(!part?.script || part.audio?.url)continue;

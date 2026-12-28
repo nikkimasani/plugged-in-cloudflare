@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanTurns, applySection, applyFrame, rundown, arrange, targetSeconds, storyCount, SECTIONS } from '../lib/showrunner.js';
+import { showOrder } from '../lib/briefing.js';
+import { publicEdition } from '../lib/public-edition.js';
+import { checkShow } from '../lib/showcheck.js';
+import { settleLineup, unrecorded } from '../lib/studio-show.js';
+import { continuity } from '../lib/production.js';
+import { prepareEpisode } from '../device-player.js';
+
+const story = (id, cat, headline) => ({ id, cat, headline, gist: headline + '.', full: '', tone: 'light', sources: [{ name: 'KHOU', url: 'https://x.test/' + id }] });
+const show = () => ({ date: '2026-12-28', when: 'Monday, December 28', freeMode: true,
+  games: { riddle: { q: 'What tastes better than it smells?', a: 'Your tongue.' }, joke: { setup: 'Why did the computer put on glasses?', punchline: 'It wanted to improve its web sight.', placement: 'outro' },
+    word: { answer: 'crane' }, mystery: { title: 'Before Book Club', scene: 'The host was found in her library.', reveal: 'Barry.', suspects: [] }, spark: { poem: { title: 'Youth', author: 'Langston Hughes' } } },
+  intro: { id: 'intro', host: 'maya' }, outro: { id: 'outro', host: 'maya' }, drive: { id: 'drive', script: 'Take ROAD-X.', wx: {}, trip: { minutes: 26 } }, weatherOnly: { id: 'weather', script: 'Forty degrees.' },
+  spark: { id: 'spark', parts: [{ script: 'Youth, by Langston Hughes.' }, { script: 'A fact.' }] },
+  mystery: { id: 'mystery', parts: [{ script: 'Scene.' }, { script: 'Suspects.' }, { script: 'Clues.' }, { script: 'Solution.' }] },
+  scoreboard: { id: 'scoreboard', script: 'Final score. Rockets, 102. Spurs, 99.' }, stories: [story('a', 'top', 'City council passes budget'), story('b', 'culture', 'New museum opens downtown')] });
+const sections = (b) => SECTIONS.map((s) => ({ ...s, stories: b.stories.filter((x) => s.cats.includes(x.cat)) })).filter((s) => s.stories.length);
+
+test('without any writer the show still has titles, handoffs, a hello and a goodbye', () => {
+  const b = show(), secs = sections(b);
+  secs.forEach((s, i) => applySection(s, null, s.stories.map((x) => ({ facts: x.headline, outlet: 'KHOU' })), { nextTitle: 'The Lighter Side', index: i }));
+  applyFrame(b, null, secs, false);
+  b.rundown = rundown(b, secs);
+  assert.match(b.stories[0].script, /big stories/i); assert.match(b.stories[0].script, /The Lighter Side next\.$/);
+  assert.match(b.stories[1].script, /lighter side/i);
+  assert.ok(b.intro.turns.some((t) => t.host === 'theo'));
+  assert.ok(continuity(b, false));
+  assert.deepEqual(b.rundown.map((x) => x.id), ['intro', 'drive', 'a', 'scoreboard', 'b', 'spark', 'mystery', 'outro']);
+});
+test('invented facts, crowd talk and unanswered questions are cut, and hosts alternate', () => {
+  const { turns, removed } = cleanTurns([{ host: 'maya', text: 'The museum opens downtown.' }, { host: 'theo', text: 'How many rooms?' }, { host: 'maya', text: 'It has 40 rooms.' },
+    { host: 'theo', text: 'Hey folks, go see it.' }, { host: 'theo', text: 'That sounds like a good afternoon.' }, { host: 'maya', text: 'Anything else?' }], 'New museum opens downtown.');
+  assert.equal(removed, 2);
+  assert.deepEqual(turns.map((t) => t.script), ['The museum opens downtown.', 'That sounds like a good afternoon.']);
+});
+test('the show is long enough for the drive', () => {
+  assert.equal(targetSeconds(20, false), 1800); assert.equal(targetSeconds(35, false), 43 * 60 > 2400 ? 2400 : 43 * 60);
+  assert.ok(storyCount(1800) >= 18);
+  assert.equal(arrange(Array.from({ length: 9 }, () => ({ cat: 'top' })).concat({ cat: 'houston' }, { cat: 'tech' }), 7).filter((g) => g.cat === 'top').length, 5);
+});
+test('a locked phone gets the whole recorded show with no commute in it, and never the phone voice', () => {
+  const b = { ...show(), voice: 'fish', full: { url: 'https://f/secret.mp3' }, fullPublic: { url: 'https://f/open.mp3', seconds: 1500 } };
+  b.weatherOnly.audio = { url: 'https://f/w.mp3' };
+  const seen = publicEdition(b);
+  assert.equal(seen.full.url, 'https://f/open.mp3');
+  assert.doesNotMatch(JSON.stringify(seen), /ROAD-X|secret|"trip"|"minutes"/);
+  assert.equal(seen.drive.audio.url, 'https://f/w.mp3');
+  assert.equal(prepareEpisode({ voice: 'fish', intro: { script: 'Hi.' }, stories: [] }).intro.audio, undefined);
+});
+test('half-recorded parts wait for the next pass, and the health check says so', () => {
+  const a = { audio: { url: 'x' } }, b = show();
+  b.rundown = [{ id: 'intro', sting: 'open' }, { id: 'a', sting: 'between' }, { id: 'mystery', sting: 'mystery' }, { id: 'outro' }];
+  Object.assign(b.intro, a); Object.assign(b.outro, a); b.mystery.parts[0].audio = a.audio;
+  assert.deepEqual(showOrder(b).map((x) => x.id || x.sting), ['open', 'intro', 'outro', 'close']);
+  assert.equal(unrecorded([{ script: 'x y', turns: [{ script: 'x', ...a }, { script: 'y' }] }]).length, 1);
+  b.stories = Array.from({ length: 6 }, (_, i) => ({ ...story('s' + i, 'top', 'Headline ' + i), gist: 'Detail.', script: 'Words.' }));
+  assert.ok(checkShow(b, { date: b.date }).some((p) => p.fix === 'record'));
+});
+test('two stories about the same bill are one story', () => {
+  assert.equal(settleLineup([{ title: 'Trump warns Republicans that chip export bill would create warlike setting', cat: 'tech' }, { title: 'Trump says he will not sign bill that puts tight limits on AI chip exports', cat: 'top' },
+    { title: 'Korea Box Office: Avengers retains lead', cat: 'culture' }]).length, 1);
+});
