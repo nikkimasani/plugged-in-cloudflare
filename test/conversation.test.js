@@ -64,3 +64,12 @@ test('two stories about the same bill are one story', () => {
   assert.equal(settleLineup([{ title: 'Trump warns Republicans that chip export bill would create warlike setting', cat: 'tech' }, { title: 'Trump says he will not sign bill that puts tight limits on AI chip exports', cat: 'top' },
     { title: 'Korea Box Office: Avengers retains lead', cat: 'culture' }]).length, 1);
 });
+test('the story most outlets are covering leads, told by a straight report', async (t) => {
+  const { rankLineup } = await import('../lib/studio-show.js');
+  const titles = ['Museum adds hours', 'What we know about the strike on Cuba', 'US strikes targets in Cuba', 'Markets fall after Cuba strike', 'Leaders react to Cuba attack', 'Parks open trails', 'Library hires staff', 'Bakery wins prize', 'Rates rise again', 'Schools set calendar', 'Ferry returns', 'Airport adds gates'];
+  const pool = titles.map((title) => ({ title, cat: 'top', outlet: 'A', published: new Date().toISOString() }));
+  t.mock.method(globalThis, 'fetch', async (url) => String(url).includes('chat/completions')
+    ? Response.json({ choices: [{ message: { content: JSON.stringify({ order: [0, 1, 5, 6, 7, 8, 9, 10, 11].map((i) => ({ id: 'c' + i, section: 'big' })), dropped: [{ id: 'c2', why: 'x' }] }) } }] }) : new Response('', { status: 404 }));
+  const { list } = await rankLineup({ headers: { 'x-vercel-oidc-token': 't' } }, pool, { want: 8 });
+  assert.match(list[0].title, /Cuba/);
+});
