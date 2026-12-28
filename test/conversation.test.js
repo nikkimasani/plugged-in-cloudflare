@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanTurns, applySection, applyFrame, rundown, arrange, targetSeconds, storyCount, SECTIONS } from '../lib/showrunner.js';
+import { sectionOf, cleanTurns, applySection, applyFrame, rundown, arrange, targetSeconds, storyCount, SECTIONS } from '../lib/showrunner.js';
 import { showOrder } from '../lib/briefing.js';
 import { publicEdition } from '../lib/public-edition.js';
 import { checkShow } from '../lib/showcheck.js';
@@ -38,7 +38,9 @@ test('invented facts, crowd talk and unanswered questions are cut, and hosts alt
 test('the show is long enough for the drive', () => {
   assert.equal(targetSeconds(20, false), 1800); assert.equal(targetSeconds(35, false), 43 * 60 > 2400 ? 2400 : 43 * 60);
   assert.ok(storyCount(1800) >= 18);
-  assert.equal(arrange(Array.from({ length: 9 }, () => ({ cat: 'top' })).concat({ cat: 'houston' }, { cat: 'tech' }), 7).filter((g) => g.cat === 'top').length, 5);
+  assert.equal(arrange(Array.from({ length: 9 }, () => ({ cat: 'top' })).concat({ cat: 'houston' }, { cat: 'tech' }), 8).filter((g) => g.cat === 'top').length, 6);
+  const cuba = arrange([{ title: 'US strikes military targets in Cuba', cat: 'top' }, { title: 'Airspace closes over Cuba for flights', cat: 'tech' }, { title: 'What officials say about Cuba now', cat: 'top' }], 5);
+  assert.deepEqual(cuba.map((g) => sectionOf(g)), ['big', 'big']);
 });
 test('a locked phone gets the whole recorded show with no commute in it, and never the phone voice', () => {
   const b = { ...show(), voice: 'fish', full: { url: 'https://f/secret.mp3' }, fullPublic: { url: 'https://f/open.mp3', seconds: 1500 } };
