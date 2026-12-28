@@ -45,24 +45,35 @@ jobs:
           path: _vercel_source
           fetch-depth: 1
 
-      - name: Mirror source-owned application paths
-        run: |
-          node scripts/sync-from-vercel.mjs _vercel_source
-          rm -rf _vercel_source
+      - name: Move the source out of this checkout
+        run: mv _vercel_source "$RUNNER_TEMP/vercel-source"
 
-      - name: Commit shared-code update when needed
+      # Another update can land on main while this runs, which makes the push
+      # fail. Start again from the newest main and mirror once more.
+      - name: Mirror and commit shared code
+        id: commit
         run: |
-          if [ -z "$(git status --porcelain)" ]; then
-            echo "No shared-code changes to commit."
-            exit 0
-          fi
           git config user.name "plugged-in-sync-bot"
           git config user.email "plugged-in-sync-bot@users.noreply.github.com"
-          git add -A
-          git commit -m "sync: mirror shared code from Vercel source"
-          git push
-          echo "pushed=true" >> "$GITHUB_OUTPUT"
-        id: commit
+          for attempt in 1 2 3 4 5; do
+            git fetch --quiet --depth=1 origin main
+            git reset --quiet --hard FETCH_HEAD
+            node scripts/sync-from-vercel.mjs "$RUNNER_TEMP/vercel-source"
+            git add -A
+            if git diff --cached --quiet; then
+              echo "No shared-code changes to commit."
+              exit 0
+            fi
+            git commit --quiet -m "sync: mirror shared code from Vercel source"
+            if git push origin HEAD:main; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Main moved during the sync (attempt $attempt). Trying again."
+            sleep $((attempt * 3))
+          done
+          echo "::error::Main kept changing, so the sync could not be pushed. Run this workflow again."
+          exit 1
 
       # Commits made with the workflow token don't start other workflows, so
       # kick off the Cloudflare deploy explicitly.
