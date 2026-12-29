@@ -119,3 +119,9 @@ test('a section does not open on a shooting when it has something else', () => {
   const list = arrange([{ title: 'Man shot in Katy', section: 'houston' }, { title: 'Rental rules start Friday', section: 'houston' }], 5);
   assert.match(list[0].title, /Rental/);
 });
+
+test('hosts never announce the time', () => {
+  const src = 'The library opened at seven and has 40 rooms.';
+  assert.equal(cleanTurns([{ host: 'maya', text: 'It’s just past seven.' }], src).turns.length, 0);
+  assert.equal(cleanTurns([{ host: 'maya', text: 'It’s seven rooms smaller than before.' }], src).turns.length, 1);
+});
