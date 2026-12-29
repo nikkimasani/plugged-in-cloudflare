@@ -23,7 +23,7 @@ test('without any writer the show still has titles, handoffs, a hello and a good
   secs.forEach((s, i) => applySection(s, null, s.stories.map((x) => ({ facts: x.headline, outlet: 'KHOU' })), { nextTitle: 'The Lighter Side', index: i }));
   applyFrame(b, null, secs, false);
   b.rundown = rundown(b, secs);
-  assert.match(b.stories[0].script, /big stories/i); assert.match(b.stories[0].script, /The Lighter Side next\.$/);
+  assert.match(b.stories[0].script, /rundown/i); assert.match(b.stories[0].script, /The Lighter Side next\.$/);
   assert.match(b.stories[1].script, /lighter side/i);
   assert.ok(b.intro.turns.some((t) => t.host === 'theo'));
   assert.ok(continuity(b, false));
@@ -37,8 +37,8 @@ test('invented facts, crowd talk and unanswered questions are cut, and hosts alt
 });
 test('the show is long enough for the drive', () => {
   assert.equal(targetSeconds(20, false), 1800); assert.equal(targetSeconds(35, false), 43 * 60 > 2400 ? 2400 : 43 * 60);
-  assert.ok(storyCount(1800) >= 18);
-  assert.equal(arrange(Array.from({ length: 9 }, () => ({ cat: 'top' })).concat({ cat: 'houston' }, { cat: 'tech' }), 8).filter((g) => g.cat === 'top').length, 6);
+  assert.ok(storyCount(1800) >= 14 && storyCount(1800) <= 17);
+  assert.equal(arrange(Array.from({ length: 9 }, () => ({ cat: 'top' })).concat({ cat: 'houston' }, { cat: 'tech' }), 8).filter((g) => g.cat === 'top').length, 4);
   const cuba = arrange([{ title: 'US strikes military targets in Cuba', cat: 'top' }, { title: 'Airspace closes over Cuba for flights', cat: 'tech' }, { title: 'What officials say about Cuba now', cat: 'top' }], 5);
   assert.deepEqual(cuba.map((g) => sectionOf(g)), ['big', 'big']);
 });
@@ -72,4 +72,13 @@ test('the story most outlets are covering leads, told by a straight report', asy
     ? Response.json({ choices: [{ message: { content: JSON.stringify({ order: [0, 1, 5, 6, 7, 8, 9, 10, 11].map((i) => ({ id: 'c' + i, section: 'big' })), dropped: [{ id: 'c2', why: 'x' }] }) } }] }) : new Response('', { status: 404 }));
   const { list } = await rankLineup({ headers: { 'x-vercel-oidc-token': 't' } }, pool, { want: 8 });
   assert.match(list[0].title, /Cuba/);
+});
+
+test('the lighter side stays short, grim local news is limited, and the Big Story is not repeated', () => {
+  const light = Array.from({ length: 6 }, (_, i) => ({ title: 'Thing number ' + i, section: 'light' }));
+  assert.equal(arrange(light, 12).length, 3);
+  const grim = ['Man shot in Katy', 'Crash closes freeway', 'Fire damages units', 'Teen arrested after chase'].map((title) => ({ title, section: 'houston' }));
+  assert.equal(arrange(grim, 12).length, 2);
+  const list = arrange([{ title: 'US strikes targets in Cuba', section: 'deep' }, { title: 'Flights over Cuba canceled', section: 'money' }, { title: 'Rates rise again', section: 'money' }], 12);
+  assert.deepEqual(list.map((g) => sectionOf(g)), ['deep', 'money']);
 });
