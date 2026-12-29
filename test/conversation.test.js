@@ -105,3 +105,17 @@ test('a story whose first line was cut still gets set up', () => {
   applySection(sec, { open: [], close: [], stories: [{ id: 'a', turns: [{ host: 'maya', text: 'Mayor Zzyzx opened 900 pools.' }, { host: 'theo', text: line }, { host: 'maya', text: line }] }] }, [{ facts: 'The city opened the pool on Main Street.', outlet: 'KHOU' }], { index: 0 });
   assert.match(s.script, /The city opened the pool on Main Street\./);
 });
+
+test('loaded words need a source, and a mystery guess must be about a real clue', () => {
+  const src = 'The panel will hold a classified hearing on the pool next week with the director.';
+  assert.equal(cleanTurns([{ host: 'maya', text: 'The panel will hear answers under oath.' }], src).turns.length, 0);
+  assert.equal(cleanTurns([{ host: 'maya', text: 'The panel will hold a classified hearing.' }], src).turns.length, 1);
+  const guess = (line) => { const b = show(); b.mystery.parts[2].script = 'The clues. The hood of the car was cold to the touch.';
+    applyFrame(b, { guess: [{ host: 'theo', text: line }] }, sections(b), false); return b.mystery.parts.map((x) => x.script).join(' '); };
+  assert.doesNotMatch(guess('That clue about the missing key changes everything.'), /missing key/);
+  assert.match(guess('That cold hood is bothering me.'), /cold hood/);
+});
+test('a section does not open on a shooting when it has something else', () => {
+  const list = arrange([{ title: 'Man shot in Katy', section: 'houston' }, { title: 'Rental rules start Friday', section: 'houston' }], 5);
+  assert.match(list[0].title, /Rental/);
+});
