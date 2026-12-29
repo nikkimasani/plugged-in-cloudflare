@@ -91,3 +91,17 @@ test('filler questions and home life are cut, and the two that matter stay', () 
   assert.ok(turns.some((t) => /after work/.test(t.script)));
   assert.ok(!turns.some((t) => /coffee|How so/.test(t.script)));
 });
+
+test('the better writer switches off when the month is running ahead of the limit', async () => {
+  const { onPace } = await import('../lib/ai.js');
+  assert.equal(onPace({ cost: 0.4, cap: 3 }, new Date('2027-01-10T12:00:00Z')), true);
+  assert.equal(onPace({ cost: 1.6, cap: 3 }, new Date('2027-01-10T12:00:00Z')), false);
+  assert.equal(onPace({ cost: 2.9, cap: 3 }, new Date('2027-01-31T12:00:00Z')), false);
+});
+test('a story whose first line was cut still gets set up', () => {
+  const s = { id: 'a', headline: 'Pool opens', gist: 'The city opened the pool on Main Street.', sources: [{ name: 'KHOU' }] };
+  const sec = { ...SECTIONS.find((x) => x.key === 'houston'), stories: [s] };
+  const line = 'The pool on Main Street is open and the city opened it for the summer with a slide and long hours for families.';
+  applySection(sec, { open: [], close: [], stories: [{ id: 'a', turns: [{ host: 'maya', text: 'Mayor Zzyzx opened 900 pools.' }, { host: 'theo', text: line }, { host: 'maya', text: line }] }] }, [{ facts: 'The city opened the pool on Main Street.', outlet: 'KHOU' }], { index: 0 });
+  assert.match(s.script, /The city opened the pool on Main Street\./);
+});
