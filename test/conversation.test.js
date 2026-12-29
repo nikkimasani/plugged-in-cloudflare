@@ -141,3 +141,9 @@ test('political stories are recognized and everyday ones are not', () => {
   assert.ok(politicalTopic({ headline: 'Hasina’s homecoming tests India', material: 'The government fell after an uprising. Protesters filled the streets. Bangladesh wants her extradited to face the new prime minister.' }));
   assert.ok(politicalTopic({ cat: 'politics', headline: 'A quiet week' }));
 });
+
+test('a sentence is never said twice in a story', () => {
+  const line = 'The library opens on Sundays starting in March for everyone.';
+  const { turns } = cleanTurns([{ host: 'maya', text: line }, { host: 'theo', text: line }, { host: 'theo', text: 'That helps on a busy week.' }], line);
+  assert.deepEqual(turns.map((t) => t.script), [line, 'That helps on a busy week.']);
+});
