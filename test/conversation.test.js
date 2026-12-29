@@ -136,7 +136,8 @@ test('neither host takes a side on a political story', () => {
   assert.match(lines('The bill took a strange turn.', false), /strange turn/);
 });
 test('political stories are recognized and everyday ones are not', () => {
-  for (const headline of ['U.S. launches military strike on Cuba', 'Trump refuses to sign AI export bill', 'Houston City Council delays vote', 'Fed: Trump calls Federal Reserve an enemy']) assert.ok(politicalTopic({ headline }), headline);
+  for (const headline of ['U.S. launches military strike on Cuba', 'Trump refuses to sign AI export bill', 'Houston City Council delays vote', 'Fed: Trump calls Federal Reserve an enemy', 'Conservation groups ask Texas to open bidding on Boca Chica State Park']) assert.ok(politicalTopic({ headline }), headline);
   for (const headline of ['Carter’s closes nearly 40 stores', 'Harry Potter series breaks record', 'Texans beat the Colts', 'Steam locomotive leaves Los Angeles']) assert.ok(!politicalTopic({ headline }), headline);
+  assert.ok(politicalTopic({ headline: 'Hasina’s homecoming tests India', material: 'The government fell after an uprising. Protesters filled the streets. Bangladesh wants her extradited to face the new prime minister.' }));
   assert.ok(politicalTopic({ cat: 'politics', headline: 'A quiet week' }));
 });
