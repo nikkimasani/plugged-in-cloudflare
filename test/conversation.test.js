@@ -147,3 +147,15 @@ test('a sentence is never said twice in a story', () => {
   const { turns } = cleanTurns([{ host: 'maya', text: line }, { host: 'theo', text: line }, { host: 'theo', text: 'That helps on a busy week.' }], line);
   assert.deepEqual(turns.map((t) => t.script), [line, 'That helps on a busy week.']);
 });
+
+test('one bad quick hit does not turn the others back into plain headlines', () => {
+  const b = show(); b.lightning = { id: 'lightning', host: 'theo', items: [
+    { outlet: 'AP News', line: 'Mongolia enthrones an 11-year-old boy as spiritual leader', about: 'The ceremony was held at a monastery and broadcast across the country.' },
+    { outlet: 'KHOU', line: 'Rental rules start Friday', about: 'Owners must register each property.' }] };
+  applyFrame(b, { headlines: [{ host: 'theo', text: 'Mongolia has a new spiritual leader, and he’s an 11-year-old boy. AP News says the ceremony was broadcast across the country.' }, { host: 'maya', text: 'Owners face 900 lawsuits from Mayor Zzyzx.' }] }, sections(b), false);
+  assert.match(b.lightning.script, /he’s an 11-year-old boy/); assert.match(b.lightning.script, /From KHOU: Rental rules start Friday\./);
+});
+test('no host voice calls politics chaos, and hosts never tested a gadget', () => {
+  assert.equal(cleanTurns([{ host: 'theo', text: 'Tariff chaos led into the summer.' }], 'Tariff chaos led into the summer.', { political: true }).turns.length, 0);
+  assert.equal(cleanTurns([{ host: 'theo', text: 'Which you tested for a week.' }], 'I tested it for a week.').turns.length, 0);
+});
