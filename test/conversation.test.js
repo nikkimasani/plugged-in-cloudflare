@@ -82,3 +82,12 @@ test('the lighter side stays short, grim local news is limited, and the Big Stor
   const list = arrange([{ title: 'US strikes targets in Cuba', section: 'deep' }, { title: 'Flights over Cuba canceled', section: 'money' }, { title: 'Rates rise again', section: 'money' }], 12);
   assert.deepEqual(list.map((g) => sectionOf(g)), ['deep', 'money']);
 });
+
+test('filler questions and home life are cut, and the two that matter stay', () => {
+  const src = 'The city opened the pool. The pool cost money. The pool closes at night. The pool has a slide.';
+  const { turns } = cleanTurns([{ host: 'maya', text: 'The city opened the pool.' }, { host: 'theo', text: 'What happened?' }, { host: 'maya', text: 'The pool cost money.' }, { host: 'theo', text: 'How so?' },
+    { host: 'maya', text: 'The pool closes at night.' }, { host: 'theo', text: 'So who actually gets to use it after work, if the gates are already locked?' }, { host: 'maya', text: 'The pool has a slide.' }, { host: 'theo', text: 'Not before my morning coffee.' }], src);
+  assert.equal(turns.filter((t) => t.script.includes('?')).length, 2);
+  assert.ok(turns.some((t) => /after work/.test(t.script)));
+  assert.ok(!turns.some((t) => /coffee|How so/.test(t.script)));
+});
