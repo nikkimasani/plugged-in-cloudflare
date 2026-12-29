@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sectionOf, cleanTurns, applySection, applyFrame, rundown, arrange, targetSeconds, storyCount, SECTIONS } from '../lib/showrunner.js';
+import { politicalTopic } from '../lib/transitions.js';
 import { showOrder } from '../lib/briefing.js';
 import { publicEdition } from '../lib/public-edition.js';
 import { checkShow } from '../lib/showcheck.js';
@@ -124,4 +125,18 @@ test('hosts never announce the time', () => {
   const src = 'The library opened at seven and has 40 rooms.';
   assert.equal(cleanTurns([{ host: 'maya', text: 'It’s just past seven.' }], src).turns.length, 0);
   assert.equal(cleanTurns([{ host: 'maya', text: 'It’s seven rooms smaller than before.' }], src).turns.length, 1);
+});
+
+test('neither host takes a side on a political story', () => {
+  const src = 'Congress sent the bill to the president. The president said the bill is misguided. Senator Lee said the bill protects jobs. Cuba said it has no weapons.';
+  const lines = (t, political = true) => cleanTurns([{ host: 'theo', text: t }], src, { political }).turns.map((x) => x.script).join(' ');
+  for (const t of ['Which means he gets to wash his hands of it.', 'Let me guess, Congress is arguing again.', 'The bill just took a very strange turn.', 'Unfortunately the bill is moving.', 'You have to feel for the president.', 'Good for them.']) assert.equal(lines(t), '', t);
+  assert.equal(lines('The president claimed the bill is misguided.'), 'The president said the bill is misguided.');
+  assert.equal(lines('Senator Lee said the bill protects jobs.'), 'Senator Lee said the bill protects jobs.');
+  assert.match(lines('The bill took a strange turn.', false), /strange turn/);
+});
+test('political stories are recognized and everyday ones are not', () => {
+  for (const headline of ['U.S. launches military strike on Cuba', 'Trump refuses to sign AI export bill', 'Houston City Council delays vote', 'Fed: Trump calls Federal Reserve an enemy']) assert.ok(politicalTopic({ headline }), headline);
+  for (const headline of ['Carter’s closes nearly 40 stores', 'Harry Potter series breaks record', 'Texans beat the Colts', 'Steam locomotive leaves Los Angeles']) assert.ok(!politicalTopic({ headline }), headline);
+  assert.ok(politicalTopic({ cat: 'politics', headline: 'A quiet week' }));
 });
