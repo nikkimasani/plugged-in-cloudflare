@@ -1537,7 +1537,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 $('#podcastBtn').addEventListener('click', async () => {
   const d = await api('/api/podcast?info=1');
   if (!d.ok) return;
-  location.href = d.apple;
+  if (window.top === window) { location.href = d.apple; return; }
+  // Inside the toolbox only a direct tap on a real link may open another app.
+  const a = document.createElement('a');
+  a.id = 'podcastBtn'; a.className = 'btn'; a.href = d.apple; a.target = '_top'; a.textContent = 'Ready. Tap to open Podcasts';
+  $('#podcastBtn').replaceWith(a);
 });
 $('#podcastCopy').addEventListener('click', async () => {
   const d = await api('/api/podcast?info=1');

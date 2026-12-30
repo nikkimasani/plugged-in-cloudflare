@@ -207,3 +207,25 @@ test('customers who were ripped off stay ripped off', () => {
   const src = 'The bosses said customers were ripped off. The senator ripped the plan.';
   assert.equal(cleanTurns([{ host: 'theo', text: 'The bosses said customers were ripped off.' }], src, { political: true }).turns[0].script, 'The bosses said customers were ripped off.');
 });
+
+test('each section has its own music, grave stories get the quiet cue, and stories in a section get none', () => {
+  const b = show(); b.lightning = { id: 'lightning' };
+  const cues = (title) => Object.fromEntries(rundown(b, [{ key: 'houston', stories: [{ id: 'a', headline: title, gist: '' }, { id: 'c', headline: 'Pool opens', gist: '' }] }, { key: 'light', stories: [{ id: 'b', headline: 'New museum', gist: '' }] }]).map((x) => [x.id, x.sting]));
+  const day = cues('Rental rules start');
+  assert.deepEqual([day.a, day.c, day.scoreboard, day.b, day.lightning, day.spark, day.mystery], ['houston', 'breath', 'sports', 'light', 'quick', 'poem', 'mystery']);
+  assert.equal(cues('Man killed in shooting').a, 'deep');
+});
+test('every cue has a file in the format the voices use', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const n of ['open', 'close', 'breath', 'deep', 'news', 'houston', 'money', 'sports', 'light', 'quick', 'poem', 'mystery', 'think', 'reveal'])
+    for (const br of [64, 96, 128, 160, 192, 256]) assert.ok(existsSync(new URL(`../assets/sound/${n}-44100-1-${br}.mp3`, import.meta.url)), `${n} ${br}`);
+});
+
+test('the mystery gets a clock after the clues and a note before the answer, without empty parts', () => {
+  const b = show(); applyFrame(b, null, sections(b), false);
+  assert.ok(b.mystery.parts.every((p) => p.script));
+  for (const x of [b.intro, b.outro, ...b.mystery.parts]) x.audio = { url: 'x' };
+  b.rundown = [{ id: 'intro', sting: 'open' }, { id: 'mystery', sting: 'mystery' }, { id: 'outro', sting: 'breath' }];
+  const order = showOrder(b).map((x) => x.sting || x.script);
+  assert.equal(order[order.indexOf('Clues.') + 1], 'think'); assert.equal(order[order.indexOf('reveal') + 1], 'Solution.');
+});
