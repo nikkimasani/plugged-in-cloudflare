@@ -172,7 +172,7 @@ test('one handoff per story, no filler, and no swearing', () => {
   const s = { id: 'a', headline: 'Pool opens', gist: 'The city opened the pool.', sources: [{ name: 'KHOU' }] };
   const facts = 'The city opened the pool on Main Street for the summer with a slide and long hours for families who live nearby and want to swim after work or on weekends.';
   const sec = { ...SECTIONS.find((x) => x.key === 'houston'), stories: [s] };
-  applySection(sec, { stories: [{ id: 'a', link: 'Moving right along to Around Houston now.', turns: [{ host: 'theo', text: facts + ' That’s all for the local news.' }, { host: 'maya', text: 'A slide. Sold.' }, { host: 'theo', text: 'The city opened the pool for the summer, and what a shit show.' + ' The slide is on Main Street and the long hours are for families who live nearby.' }] }] }, [{ teller: 'theo', facts, outlet: 'KHOU' }]);
+  applySection(sec, { stories: [{ id: 'a', turns: [{ host: 'theo', text: 'Moving right along to Around Houston now. ' + facts + ' That’s all for the local news.' }, { host: 'maya', text: 'A slide. Sold.' }, { host: 'theo', text: 'The city opened the pool for the summer, and what a shit show.' + ' The slide is on Main Street and the long hours are for families who live nearby.' }] }] }, [{ teller: 'theo', facts, outlet: 'KHOU' }]);
   assert.doesNotMatch(s.script, /Moving right|all for|shit/); assert.equal(s.script.match(/around houston/gi).length, 1);
   assert.deepEqual(s.turns.map((t) => t.host), ['theo', 'maya', 'theo']);
 });
@@ -181,4 +181,15 @@ test('the hosts take turns by story, and the listener tells the next one', async
   const plan = await planShow({ headers: {} }, secs);
   assert.deepEqual(['a', 'b', 'c'].map((id) => plan.get(id).teller), ['maya', 'theo', 'maya']);
   assert.equal(plan.get('c').prev.id, 'b');
+});
+
+test('a score always says which sport it was', async () => {
+  const { scoreLines } = await import('../lib/free-show.js');
+  const lines = scoreLines([{ league: 'college-football', houston: true, state: 'final', teams: [{ name: 'Oregon Ducks', score: '38' }, { name: 'Houston Cougars', score: '16' }] }, { league: 'nba', houston: true, state: 'upcoming', houstonTime: '9:00 PM', teams: [{ name: 'Houston Rockets' }, { name: 'Golden State Warriors' }] }]);
+  assert.deepEqual(lines, ['In college football, the Oregon Ducks beat the Houston Cougars, 38 to 16.', 'In the NBA, the Houston Rockets play the Golden State Warriors at 9:00 PM Houston time.']);
+});
+test('a sentence that leans on a cut one goes with it', () => {
+  const src = 'Ambassador Waltz spoke at the council. He called on Cubans to choose their leaders. The talks continue.';
+  const { turns } = cleanTurns([{ host: 'maya', text: 'Ambassador Zzyzx spoke to Qwerty at the council. He called on Cubans to choose their leaders. The talks continue.' }], src);
+  assert.equal(turns[0].script, 'The talks continue.');
 });
