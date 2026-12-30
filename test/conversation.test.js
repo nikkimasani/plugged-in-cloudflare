@@ -302,3 +302,9 @@ test('football headlines never decide the Big Story, and Cuba and Cuban count as
   assert.deepEqual(dayTopic(pool), { topic: 'cuba', times: 3 });
   assert.ok(CRASS.test('He Rejects Idea He Married His Daughter')); assert.ok(!CRASS.test('Texas teachers could get $1,000 a year'));
 });
+test('the NFL race story is told once', async () => {
+  const { isNflRace, starSports } = await import('../lib/specials.js');
+  assert.ok(isNflRace('NFL Week 17 playoff picture: Clinching scenarios for postseason spots, divisions'));
+  assert.ok(!isNflRace('Sources: Warriors land Anthony Davis, ship Draymond Green to Wizards'));
+  assert.equal(starSports([{ title: 'NFL playoff picture: Week 17 clinching scenarios', heat: 5, score: 15 }]).length, 0);
+});
