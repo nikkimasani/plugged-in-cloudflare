@@ -260,3 +260,18 @@ test('nothing cheerful follows a massacre', async () => {
   const { TRAGIC } = await import('../lib/studio-show.js');
   assert.ok(TRAGIC.test('34 Christians found beheaded after being abducted during service'));
 });
+
+test('a blockbuster trade reaches the top of the sports table even though no team is from here', async () => {
+  const { sportsTable, bigSports } = await import('../lib/specials.js');
+  const x = (title, outlet) => ({ title, outlet, link: 'https://x.test/' + outlet + title.length, published: '2026-12-29T19:00:00Z', summary: '' });
+  const items = [x('Warriors trade Draymond Green to Wizards for Anthony Davis', 'ESPN'), x('Reports: Wizards trade Anthony Davis to Warriors', 'NBA.com'), x("What's next for Draymond Green after Wizards trade?", 'CBS Sports'), x('Anthony Davis to Warriors: Draymond Green era ends', 'SF Chronicle'),
+    x('Rockets fall to Lakers', 'ESPN'), x('Best bets for Warriors and Wizards with Anthony Davis', 'Action'), x('Bruins edge Sabres in overtime', 'ESPN')];
+  const table = sportsTable(items);
+  assert.match(table[0].title, /Davis/); assert.equal(table[0].heat, 4); assert.ok(bigSports(table[0])); assert.ok(!bigSports(table.find((g) => /Bruins/.test(g.title))));
+  assert.ok(!sportsTable(items, [{ headline: 'Warriors land Anthony Davis from Wizards' }]).some((g) => /Davis/.test(g.title)));
+});
+test('NFL facts keep winners, records and Houston times straight', async () => {
+  const { nflFacts } = await import('../lib/specials.js');
+  const t = nflFacts({ week: 17, games: [{ state: 'post', day: 'Thursday', away: { name: 'Detroit Lions', record: '12-3', score: 30 }, home: { name: 'Chicago Bears', record: '12-3', score: 20 } }, { state: 'pre', day: 'Sunday', time: '12 PM', away: { name: 'Houston Texans', record: '6-9' }, home: { name: 'Green Bay Packers', record: '9-6' } }] });
+  assert.match(t, /Thursday: the Detroit Lions \(12-3\) beat the Chicago Bears \(12-3\) 30 to 20/); assert.match(t, /Sunday at 12 PM Houston time: the Houston Texans \(6-9\) at the Green Bay Packers/);
+});
