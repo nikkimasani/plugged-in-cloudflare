@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sectionOf, cleanTurns, applySection, applyFrame, rundown, arrange, targetSeconds, storyCount, SECTIONS } from '../lib/showrunner.js';
+import { sectionOf, cleanTurns, tell, planShow, applySection, applyFrame, rundown, arrange, targetSeconds, storyCount, SECTIONS } from '../lib/showrunner.js';
 import { politicalTopic } from '../lib/transitions.js';
 import { showOrder } from '../lib/briefing.js';
 import { publicEdition } from '../lib/public-edition.js';
@@ -21,10 +21,10 @@ const sections = (b) => SECTIONS.map((s) => ({ ...s, stories: b.stories.filter((
 
 test('without any writer the show still has titles, handoffs, a hello and a goodbye', () => {
   const b = show(), secs = sections(b);
-  secs.forEach((s, i) => applySection(s, null, s.stories.map((x) => ({ facts: x.headline, outlet: 'KHOU' })), { nextTitle: 'The Lighter Side', index: i }));
+  secs.forEach((s, i) => applySection(s, null, s.stories.map((x) => ({ facts: x.headline, outlet: 'KHOU' }))));
   applyFrame(b, null, secs, false);
   b.rundown = rundown(b, secs);
-  assert.match(b.stories[0].script, /rundown/i); assert.match(b.stories[0].script, /The Lighter Side next\.$/);
+  assert.match(b.stories[0].script, /rundown/i); assert.equal(b.stories[0].turns.length, 1);
   assert.match(b.stories[1].script, /lighter side/i);
   assert.ok(b.intro.turns.some((t) => t.host === 'theo'));
   assert.ok(continuity(b, false));
@@ -38,7 +38,7 @@ test('invented facts, crowd talk and unanswered questions are cut, and hosts alt
 });
 test('the show is long enough for the drive', () => {
   assert.equal(targetSeconds(20, false), 1800); assert.equal(targetSeconds(35, false), 43 * 60 > 2400 ? 2400 : 43 * 60);
-  assert.ok(storyCount(1800) >= 14 && storyCount(1800) <= 17);
+  assert.ok(storyCount(1800) >= 11 && storyCount(1800) <= 14);
   assert.equal(arrange(Array.from({ length: 9 }, () => ({ cat: 'top' })).concat({ cat: 'houston' }, { cat: 'tech' }), 8).filter((g) => g.cat === 'top').length, 4);
   const cuba = arrange([{ title: 'US strikes military targets in Cuba', cat: 'top' }, { title: 'Airspace closes over Cuba for flights', cat: 'tech' }, { title: 'What officials say about Cuba now', cat: 'top' }], 5);
   assert.deepEqual(cuba.map((g) => sectionOf(g)), ['big', 'big']);
@@ -148,14 +148,37 @@ test('a sentence is never said twice in a story', () => {
   assert.deepEqual(turns.map((t) => t.script), [line, 'That helps on a busy week.']);
 });
 
-test('one bad quick hit does not turn the others back into plain headlines', () => {
+test('Theo reads the quick hits himself, and only a bad one is read plainly', () => {
   const b = show(); b.lightning = { id: 'lightning', host: 'theo', items: [
     { outlet: 'AP News', line: 'Mongolia enthrones an 11-year-old boy as spiritual leader', about: 'The ceremony was held at a monastery and broadcast across the country.' },
     { outlet: 'KHOU', line: 'Rental rules start Friday', about: 'Owners must register each property.' }] };
-  applyFrame(b, { headlines: [{ host: 'theo', text: 'Mongolia has a new spiritual leader, and he’s an 11-year-old boy. AP News says the ceremony was broadcast across the country.' }, { host: 'maya', text: 'Owners face 900 lawsuits from Mayor Zzyzx.' }] }, sections(b), false);
+  applyFrame(b, { headlines: ['Mongolia has a new spiritual leader, and he’s an 11-year-old boy. AP News says the ceremony was broadcast across the country.', 'Owners face 900 lawsuits from Mayor Zzyzx.'] }, sections(b), false);
+  assert.equal(b.lightning.turns.length, 1);
   assert.match(b.lightning.script, /he’s an 11-year-old boy/); assert.match(b.lightning.script, /From KHOU: Rental rules start Friday\./);
 });
 test('no host voice calls politics chaos, and hosts never tested a gadget', () => {
   assert.equal(cleanTurns([{ host: 'theo', text: 'Tariff chaos led into the summer.' }], 'Tariff chaos led into the summer.', { political: true }).turns.length, 0);
   assert.equal(cleanTurns([{ host: 'theo', text: 'Which you tested for a week.' }], 'I tested it for a week.').turns.length, 0);
+});
+
+test('one host tells the story and the other only comments', () => {
+  const parts = [{ say: 'First part of the story.', reply: 'No way.' }, { say: 'Second part of the story.', reply: 'The company said it sold 4,000 units and will open three more shops across the whole state by the end of next summer, according to them.' }, { say: 'Third part.', reply: 'So what happens now?' }];
+  assert.deepEqual(tell({ parts }, 'theo').map((t) => t.host), ['theo', 'maya', 'theo', 'theo']);
+  assert.ok(tell({ parts }, 'theo', { political: true }).every((t) => t.host === 'theo'));
+  assert.ok(tell({ parts }, 'maya', { somber: true }).every((t) => t.host === 'maya'));
+  assert.equal(tell({ parts: [{ say: 'A.', reply: 'Classic Congress.' }] }, 'maya').length, 1);
+});
+test('one handoff per story, no filler, and no swearing', () => {
+  const s = { id: 'a', headline: 'Pool opens', gist: 'The city opened the pool.', sources: [{ name: 'KHOU' }] };
+  const facts = 'The city opened the pool on Main Street for the summer with a slide and long hours for families who live nearby and want to swim after work or on weekends.';
+  const sec = { ...SECTIONS.find((x) => x.key === 'houston'), stories: [s] };
+  applySection(sec, { stories: [{ id: 'a', link: 'Moving right along to Around Houston now.', turns: [{ host: 'theo', text: facts + ' That’s all for the local news.' }, { host: 'maya', text: 'A slide. Sold.' }, { host: 'theo', text: 'The city opened the pool for the summer, and what a shit show.' + ' The slide is on Main Street and the long hours are for families who live nearby.' }] }] }, [{ teller: 'theo', facts, outlet: 'KHOU' }]);
+  assert.doesNotMatch(s.script, /Moving right|all for|shit/); assert.equal(s.script.match(/around houston/gi).length, 1);
+  assert.deepEqual(s.turns.map((t) => t.host), ['theo', 'maya', 'theo']);
+});
+test('the hosts take turns by story, and the listener tells the next one', async () => {
+  const secs = [{ key: 'big', title: 'The Rundown', stories: [{ id: 'a', headline: 'A' }, { id: 'b', headline: 'B' }] }, { key: 'light', title: 'The Lighter Side', stories: [{ id: 'c', headline: 'C' }] }];
+  const plan = await planShow({ headers: {} }, secs);
+  assert.deepEqual(['a', 'b', 'c'].map((id) => plan.get(id).teller), ['maya', 'theo', 'maya']);
+  assert.equal(plan.get('c').prev.id, 'b');
 });
