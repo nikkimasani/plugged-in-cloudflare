@@ -275,3 +275,10 @@ test('NFL facts keep winners, records and Houston times straight', async () => {
   const t = nflFacts({ week: 17, games: [{ state: 'post', day: 'Thursday', away: { name: 'Detroit Lions', record: '12-3', score: 30 }, home: { name: 'Chicago Bears', record: '12-3', score: 20 } }, { state: 'pre', day: 'Sunday', time: '12 PM', away: { name: 'Houston Texans', record: '6-9' }, home: { name: 'Green Bay Packers', record: '9-6' } }] });
   assert.match(t, /Thursday: the Detroit Lions \(12-3\) beat the Chicago Bears \(12-3\) 30 to 20/); assert.match(t, /Sunday at 12 PM Houston time: the Houston Texans \(6-9\) at the Green Bay Packers/);
 });
+
+test('a group is told by its main headline, not a side story', async () => {
+  const { sportsTable } = await import('../lib/specials.js');
+  const x = (title, outlet, summary = '') => ({ title, outlet, link: 'https://x.test/' + outlet, published: '2026-12-29T19:00:00Z', summary });
+  const [g] = sportsTable([x('Wake Forest unveils Rose Bowl helmets with red rose through logo', 'ESPN', 'A very long summary about helmets and roses and paint.'), x('Texas, Wake Forest prepare for Rose Bowl quarterfinal', 'WFAA'), x('Longhorns face Wake Forest in Rose Bowl quarterfinal with storm coming', 'Statesman')]);
+  assert.equal(g.heat, 3); assert.doesNotMatch(g.title, /helmets/);
+});
