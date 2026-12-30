@@ -293,3 +293,12 @@ test('a Longhorns win never pushes out the biggest national story, and stale ope
   assert.equal(openSection('On to Tech and Money.', 'Eighteen years is a long run for a lioness. Google told the SEC about a breach.', 'Zoo mourns lioness who lived eighteen years', 'Google says the hack was material'), 'Eighteen years is a long run for a lioness. On to Tech and Money. Google told the SEC about a breach.');
   assert.equal(openSection('On to Tech and Money.', 'Google told the SEC about a breach. It matters.', 'Zoo mourns lioness', 'Google says the hack was material'), 'On to Tech and Money. Google told the SEC about a breach. It matters.');
 });
+
+test('football headlines never decide the Big Story, and Cuba and Cuban count as one subject', async () => {
+  const { dayTopic, CRASS } = await import('../lib/studio-show.js');
+  const g = (title, cat = 'top') => ({ title, cat });
+  const pool = [g('Oregon Ducks beat Cougars', 'sports'), g('Oregon State loses star', 'sports'), g('Oregon rolls in Alamo Bowl', 'sports'), g('Sister of woman killed by Oregon cop speaks out'),
+    g('White House notifies Congress on Cuba'), g('Cuban regime remains entrenched'), g('Strikes on Cuba draw questions')];
+  assert.deepEqual(dayTopic(pool), { topic: 'cuba', times: 3 });
+  assert.ok(CRASS.test('He Rejects Idea He Married His Daughter')); assert.ok(!CRASS.test('Texas teachers could get $1,000 a year'));
+});
