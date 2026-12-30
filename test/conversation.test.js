@@ -167,6 +167,7 @@ test('one host tells the story and the other only comments', () => {
   assert.ok(tell({ parts }, 'theo', { political: true }).every((t) => t.host === 'theo'));
   assert.ok(tell({ parts }, 'maya', { somber: true }).every((t) => t.host === 'maya'));
   assert.equal(tell({ parts: [{ say: 'A.', reply: 'Classic Congress.' }] }, 'maya').length, 1);
+  assert.equal(tell({ parts: [{ say: 'A.', reply: '' }, { say: 'Exactly. The code ran for weeks.', reply: '' }] }, 'maya')[1].text, 'The code ran for weeks.');
 });
 test('one handoff per story, no filler, and no swearing', () => {
   const s = { id: 'a', headline: 'Pool opens', gist: 'The city opened the pool.', sources: [{ name: 'KHOU' }] };
@@ -200,4 +201,9 @@ test('a story never opens by reading the last headline again', () => {
   const sec = { ...SECTIONS.find((x) => x.key === 'houston'), stories: [s] };
   applySection(sec, { stories: [{ id: 'a', turns: [{ host: 'theo', text: 'Single mother discovers person living in basement below room in Arkansas. ' + facts + ' The slide is on Main Street and the hours are long.' }] }] }, [{ teller: 'theo', facts, outlet: 'KHOU', prevHead: 'Single mother discovers person living in basement below room in Arkansas.', prevFacts: 'Single mother discovers person living in basement below room in Arkansas.' }]);
   assert.doesNotMatch(s.script, /basement/);
+});
+
+test('customers who were ripped off stay ripped off', () => {
+  const src = 'The bosses said customers were ripped off. The senator ripped the plan.';
+  assert.equal(cleanTurns([{ host: 'theo', text: 'The bosses said customers were ripped off.' }], src, { political: true }).turns[0].script, 'The bosses said customers were ripped off.');
 });
