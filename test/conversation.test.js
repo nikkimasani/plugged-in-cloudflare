@@ -250,3 +250,13 @@ test('Longhorns facts say who, what sport, when and the score the right way roun
   assert.match(hornsFacts({ state: 'pre', opponent: 'Wake Forest', sport: 'football', when: 'today', time: '4:00 PM', note: 'Rose Bowl' }), /play Wake Forest in football today at 4:00 PM Houston time, at a neutral site/);
   assert.ok(isHorns('Arch Manning leads Texas into Rose Bowl')); assert.ok(!isHorns('Texas A&M hires a coach')); assert.ok(!isHorns('Texas executions set to decline'));
 });
+
+test('contractions stay where people use them', () => {
+  const say = (t) => cleanTurns([{ host: 'theo', text: t }], t).turns[0].script;
+  assert.equal(say('The real takeaway here is the bigger picture.'), 'The real takeaway here is the bigger picture.');
+  assert.equal(say('That is the catch, and there is more.'), 'That’s the catch, and there’s more.');
+});
+test('nothing cheerful follows a massacre', async () => {
+  const { TRAGIC } = await import('../lib/studio-show.js');
+  assert.ok(TRAGIC.test('34 Christians found beheaded after being abducted during service'));
+});
