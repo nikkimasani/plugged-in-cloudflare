@@ -193,3 +193,11 @@ test('a sentence that leans on a cut one goes with it', () => {
   const { turns } = cleanTurns([{ host: 'maya', text: 'Ambassador Zzyzx spoke to Qwerty at the council. He called on Cubans to choose their leaders. The talks continue.' }], src);
   assert.equal(turns[0].script, 'The talks continue.');
 });
+
+test('a story never opens by reading the last headline again', () => {
+  const s = { id: 'a', headline: 'Pool opens', gist: 'The city opened the pool.', sources: [{ name: 'KHOU' }] };
+  const facts = 'The city opened the pool on Main Street for the summer with a slide and long hours for families who live nearby and want to swim after work or on weekends.';
+  const sec = { ...SECTIONS.find((x) => x.key === 'houston'), stories: [s] };
+  applySection(sec, { stories: [{ id: 'a', turns: [{ host: 'theo', text: 'Single mother discovers person living in basement below room in Arkansas. ' + facts + ' The slide is on Main Street and the hours are long.' }] }] }, [{ teller: 'theo', facts, outlet: 'KHOU', prevHead: 'Single mother discovers person living in basement below room in Arkansas.', prevFacts: 'Single mother discovers person living in basement below room in Arkansas.' }]);
+  assert.doesNotMatch(s.script, /basement/);
+});
