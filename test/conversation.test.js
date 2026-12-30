@@ -308,3 +308,9 @@ test('the NFL race story is told once', async () => {
   assert.ok(!isNflRace('Sources: Warriors land Anthony Davis, ship Draymond Green to Wizards'));
   assert.equal(starSports([{ title: 'NFL playoff picture: Week 17 clinching scenarios', heat: 5, score: 15 }]).length, 0);
 });
+
+test('a second report on the Big Story is spotted from its article', async () => {
+  const { sameSubject } = await import('../lib/free-show.js');
+  const s = { headline: 'Rubio spoke with Castro grandson', sectionKey: 'big', material: 'Cuba said. In Cuba. Cuban leaders. Cuba denied. The Cuban envoy.' };
+  assert.ok(sameSubject(s, 'cuba')); assert.ok(!sameSubject({ ...s, deep: true }, 'cuba')); assert.ok(!sameSubject({ ...s, material: 'Cuba once.' }, 'cuba')); assert.ok(!sameSubject(s, undefined));
+});
