@@ -282,3 +282,14 @@ test('a group is told by its main headline, not a side story', async () => {
   const [g] = sportsTable([x('Wake Forest unveils Rose Bowl helmets with red rose through logo', 'ESPN', 'A very long summary about helmets and roses and paint.'), x('Texas, Wake Forest prepare for Rose Bowl quarterfinal', 'WFAA'), x('Longhorns face Wake Forest in Rose Bowl quarterfinal with storm coming', 'Statesman')]);
   assert.equal(g.heat, 3); assert.doesNotMatch(g.title, /helmets/);
 });
+
+test('a Longhorns win never pushes out the biggest national story, and stale openers sit before the section name', async () => {
+  const { starSports, sportsTable, bigSports } = await import('../lib/specials.js');
+  const { openSection } = await import('../lib/showrunner.js');
+  const g = (title, heat, score) => ({ title, heat, score, move: true });
+  const pool = [g('No. 2 Texas cruises past East Texas A&M', 3, 13), g('Texas prepares for the Rose Bowl', 6, 17), g('Sources: Davis to Warriors, Draymond to Wizards', 3, 10)];
+  const stars = starSports(pool);
+  assert.equal(stars.length, 2); assert.match(stars[0].title, /Davis/); assert.match(stars[1].title, /Rose Bowl/);
+  assert.equal(openSection('On to Tech and Money.', 'Eighteen years is a long run for a lioness. Google told the SEC about a breach.', 'Zoo mourns lioness who lived eighteen years', 'Google says the hack was material'), 'Eighteen years is a long run for a lioness. On to Tech and Money. Google told the SEC about a breach.');
+  assert.equal(openSection('On to Tech and Money.', 'Google told the SEC about a breach. It matters.', 'Zoo mourns lioness', 'Google says the hack was material'), 'On to Tech and Money. Google told the SEC about a breach. It matters.');
+});
