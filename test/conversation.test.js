@@ -229,3 +229,24 @@ test('the mystery gets a clock after the clues and a note before the answer, wit
   const order = showOrder(b).map((x) => x.sting || x.script);
   assert.equal(order[order.indexOf('Clues.') + 1], 'think'); assert.equal(order[order.indexOf('reveal') + 1], 'Solution.');
 });
+
+test('a story from earlier in the week comes back as a follow-up, and unrelated ones do not', async () => {
+  const { followUps } = await import('../lib/free-show.js');
+  const week = [{ date: '2026-12-28', headline: 'Nvidia supplier Megaspeed investigated in Singapore over chips', gist: 'Officials opened a case.' }, { date: '2026-12-28', headline: 'Parks open new trails' }];
+  const [a, b] = followUps([{ headline: 'Megaspeed charged in Singapore over Nvidia servers', gist: '' }, { headline: 'Library hires staff', gist: '' }], week, '2026-12-30');
+  assert.equal(a.heard.day, 'Monday'); assert.equal(b.heard, undefined);
+});
+test('weekend plans cover Friday night to Sunday, once each, without noon placeholders or things nobody means', async () => {
+  const { weekendEvents } = await import('../lib/specials.js');
+  const e = (title, date, more = {}) => ({ title, date, venue: 'Venue ' + title, source: 'Ticketmaster', ...more });
+  const list = weekendEvents([e('Rockets vs. Mavericks', '2027-01-02T01:30:00.000Z'), e('Rockets vs. Mavericks', '2027-01-02T01:30:00.000Z'), e('Sunday Service', '2027-01-03T16:00:00.000Z'), e('NYE Ball', '2027-01-01T03:00:00.000Z'),
+    e('Salsa Party Sat 01/02', '2027-01-03T03:00:00.000Z', { source: 'Eventbrite · followed organizers', priceMin: 23.3 }), e('Caribbean Brunch', '2027-01-02T18:00:00.000Z', { source: 'Eventbrite' }), e('Monday Show', '2027-01-05T02:00:00.000Z')], new Date('2027-01-01T09:00:00Z'));
+  assert.deepEqual(list.map((x) => x.title), ['Salsa Party', 'Rockets vs. Mavericks', 'Caribbean Brunch']);
+  assert.deepEqual([list[0].day, list[0].time, list[0].price, list[2].time], ['Saturday', '9 PM', 'from $23', '']);
+});
+test('Longhorns facts say who, what sport, when and the score the right way round', async () => {
+  const { hornsFacts, isHorns } = await import('../lib/specials.js');
+  assert.match(hornsFacts({ state: 'post', won: false, opponent: 'Ohio State Buckeyes', utScore: '20', oppScore: '27', sport: 'football', when: 'yesterday' }), /lost to Ohio State Buckeyes 27 to 20 in football yesterday/);
+  assert.match(hornsFacts({ state: 'pre', opponent: 'Wake Forest', sport: 'football', when: 'today', time: '4:00 PM', note: 'Rose Bowl' }), /play Wake Forest in football today at 4:00 PM Houston time, at a neutral site/);
+  assert.ok(isHorns('Arch Manning leads Texas into Rose Bowl')); assert.ok(!isHorns('Texas A&M hires a coach')); assert.ok(!isHorns('Texas executions set to decline'));
+});
