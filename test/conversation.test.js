@@ -322,3 +322,9 @@ test('a segment opens with its name and its stories, and only when that list is 
   assert.equal(cleanStart('While California deals with that storm delay, the sports world is waiting on news.'), 'The sports world is waiting on news.');
   assert.equal(cleanStart('The pool opened.'), 'The pool opened.');
 });
+
+test('a look back at the year is never the Big Story', async () => {
+  const { ROUNDUP } = await import('../lib/studio-show.js');
+  for (const x of ['2026: a year in art on The Verge', '4 tiny tweaks to help you', 'You may qualify for more help. Here\'s how']) assert.ok(ROUNDUP.test(x), x);
+  assert.ok(!ROUNDUP.test('Oil prices jump 6% on report Trump is weighing major new strikes on Iran'));
+});
