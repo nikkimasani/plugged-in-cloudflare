@@ -24,10 +24,11 @@ test('without any writer the show still has titles, handoffs, a hello and a good
   secs.forEach((s, i) => applySection(s, null, s.stories.map((x) => ({ facts: x.headline, outlet: 'KHOU' }))));
   applyFrame(b, null, secs, false);
   b.rundown = rundown(b, secs);
-  assert.match(b.stories[0].script, /rundown/i); assert.equal(b.stories[0].turns.length, 1);
-  assert.match(b.stories[1].script, /lighter side/i);
-  assert.ok(b.intro.turns.some((t) => t.host === 'theo'));
-  assert.ok(continuity(b, false));
+  assert.match(b.stories[0].script, /^This is Nation and World\. /); assert.equal(b.stories[0].turns.length, 2);
+  assert.match(b.intro.script, /Nation and World and The Lighter Side, and we’ll finish with a poem and today’s mystery/);
+  assert.match(b.spark.parts[0].script, /^Last segment: Before You Go/); assert.match(b.scoreboard.script, /^This is The Sports Desk\. /);
+  assert.match(b.stories[1].script, /^This is The Lighter Side\. /);
+    assert.ok(continuity(b, false));
   assert.deepEqual(b.rundown.map((x) => x.id), ['intro', 'drive', 'a', 'scoreboard', 'b', 'spark', 'mystery', 'outro']);
 });
 test('invented facts, crowd talk and unanswered questions are cut, and hosts alternate', () => {
@@ -41,7 +42,7 @@ test('the show is long enough for the drive', () => {
   assert.ok(storyCount(1800) >= 11 && storyCount(1800) <= 14);
   assert.equal(arrange(Array.from({ length: 9 }, () => ({ cat: 'top' })).concat({ cat: 'houston' }, { cat: 'tech' }), 8).filter((g) => g.cat === 'top').length, 4);
   const cuba = arrange([{ title: 'US strikes military targets in Cuba', cat: 'top' }, { title: 'Airspace closes over Cuba for flights', cat: 'tech' }, { title: 'What officials say about Cuba now', cat: 'top' }], 5);
-  assert.deepEqual(cuba.map((g) => sectionOf(g)), ['big', 'big']);
+  assert.deepEqual(cuba.map((g) => sectionOf(g)), ['big', 'money']);
 });
 test('a locked phone gets the whole recorded show with no commute in it, and never the phone voice', () => {
   const b = { ...show(), voice: 'fish', full: { url: 'https://f/secret.mp3' }, fullPublic: { url: 'https://f/open.mp3', seconds: 1500 } };
@@ -77,7 +78,7 @@ test('the story most outlets are covering leads, told by a straight report', asy
 
 test('the lighter side stays short, grim local news is limited, and the Big Story is not repeated', () => {
   const light = Array.from({ length: 6 }, (_, i) => ({ title: 'Thing number ' + i, section: 'light' }));
-  assert.equal(arrange(light, 12).length, 3);
+  assert.equal(arrange(light, 12).length, 2);
   const grim = ['Man shot in Katy', 'Crash closes freeway', 'Fire damages units', 'Teen arrested after chase'].map((title) => ({ title, section: 'houston' }));
   assert.equal(arrange(grim, 12).length, 2);
   const list = arrange([{ title: 'US strikes targets in Cuba', section: 'deep' }, { title: 'Flights over Cuba canceled', section: 'money' }, { title: 'Rates rise again', section: 'money' }], 12);
@@ -174,14 +175,14 @@ test('one handoff per story, no filler, and no swearing', () => {
   const facts = 'The city opened the pool on Main Street for the summer with a slide and long hours for families who live nearby and want to swim after work or on weekends.';
   const sec = { ...SECTIONS.find((x) => x.key === 'houston'), stories: [s] };
   applySection(sec, { stories: [{ id: 'a', turns: [{ host: 'theo', text: 'Moving right along to Around Houston now. ' + facts + ' That’s all for the local news.' }, { host: 'maya', text: 'A slide. Sold.' }, { host: 'theo', text: 'The city opened the pool for the summer, and what a shit show.' + ' The slide is on Main Street and the long hours are for families who live nearby.' }] }] }, [{ teller: 'theo', facts, outlet: 'KHOU' }]);
-  assert.doesNotMatch(s.script, /Moving right|all for|shit/); assert.equal(s.script.match(/around houston/gi).length, 1);
+  assert.doesNotMatch(s.script, /Moving right|all for|shit/); 
   assert.deepEqual(s.turns.map((t) => t.host), ['theo', 'maya', 'theo']);
 });
-test('the hosts take turns by story, and the listener tells the next one', async () => {
-  const secs = [{ key: 'big', title: 'The Rundown', stories: [{ id: 'a', headline: 'A' }, { id: 'b', headline: 'B' }] }, { key: 'light', title: 'The Lighter Side', stories: [{ id: 'c', headline: 'C' }] }];
+test('one host leads each segment, and nothing carries over between segments', async () => {
+  const secs = [{ key: 'big', title: 'Nation and World', stories: [{ id: 'a', headline: 'A' }, { id: 'b', headline: 'B' }] }, { key: 'light', title: 'The Lighter Side', stories: [{ id: 'c', headline: 'C' }] }];
   const plan = await planShow({ headers: {} }, secs);
-  assert.deepEqual(['a', 'b', 'c'].map((id) => plan.get(id).teller), ['maya', 'theo', 'maya']);
-  assert.equal(plan.get('c').prev.id, 'b');
+  assert.deepEqual(['a', 'b', 'c'].map((id) => plan.get(id).teller), ['theo', 'theo', 'theo']);
+  assert.equal(plan.get('b').prev.id, 'a'); assert.equal(plan.get('c').prev, null);
 });
 
 test('a score always says which sport it was', async () => {
@@ -208,12 +209,12 @@ test('customers who were ripped off stay ripped off', () => {
   assert.equal(cleanTurns([{ host: 'theo', text: 'The bosses said customers were ripped off.' }], src, { political: true }).turns[0].script, 'The bosses said customers were ripped off.');
 });
 
-test('each section has its own music, grave stories get the quiet cue, and stories in a section get none', () => {
+test('each section has its own music, always the same one, and stories in a section get none', () => {
   const b = show(); b.lightning = { id: 'lightning' };
   const cues = (title) => Object.fromEntries(rundown(b, [{ key: 'houston', stories: [{ id: 'a', headline: title, gist: '' }, { id: 'c', headline: 'Pool opens', gist: '' }] }, { key: 'light', stories: [{ id: 'b', headline: 'New museum', gist: '' }] }]).map((x) => [x.id, x.sting]));
   const day = cues('Rental rules start');
   assert.deepEqual([day.a, day.c, day.scoreboard, day.b, day.lightning, day.spark, day.mystery], ['houston', 'breath', 'sports', 'light', 'quick', 'poem', 'mystery']);
-  assert.equal(cues('Man killed in shooting').a, 'deep');
+  assert.equal(cues('Man killed in shooting').a, 'houston');
 });
 test('every cue has a file in the format the voices use', async () => {
   const { existsSync } = await import('node:fs');
@@ -283,15 +284,12 @@ test('a group is told by its main headline, not a side story', async () => {
   assert.equal(g.heat, 3); assert.doesNotMatch(g.title, /helmets/);
 });
 
-test('a Longhorns win never pushes out the biggest national story, and stale openers sit before the section name', async () => {
+test('a Longhorns win never pushes out the biggest national story', async () => {
   const { starSports, sportsTable, bigSports } = await import('../lib/specials.js');
-  const { openSection } = await import('../lib/showrunner.js');
   const g = (title, heat, score) => ({ title, heat, score, move: true });
   const pool = [g('No. 2 Texas cruises past East Texas A&M', 3, 13), g('Texas prepares for the Rose Bowl', 6, 17), g('Sources: Davis to Warriors, Draymond to Wizards', 3, 10)];
   const stars = starSports(pool);
   assert.equal(stars.length, 2); assert.match(stars[0].title, /Davis/); assert.match(stars[1].title, /Rose Bowl/);
-  assert.equal(openSection('On to Tech and Money.', 'Eighteen years is a long run for a lioness. Google told the SEC about a breach.', 'Zoo mourns lioness who lived eighteen years', 'Google says the hack was material'), 'Eighteen years is a long run for a lioness. On to Tech and Money. Google told the SEC about a breach.');
-  assert.equal(openSection('On to Tech and Money.', 'Google told the SEC about a breach. It matters.', 'Zoo mourns lioness', 'Google says the hack was material'), 'On to Tech and Money. Google told the SEC about a breach. It matters.');
 });
 
 test('football headlines never decide the Big Story, and Cuba and Cuban count as one subject', async () => {
@@ -313,4 +311,14 @@ test('a second report on the Big Story is spotted from its article', async () =>
   const { sameSubject } = await import('../lib/free-show.js');
   const s = { headline: 'Rubio spoke with Castro grandson', sectionKey: 'big', material: 'Cuba said. In Cuba. Cuban leaders. Cuba denied. The Cuban envoy.' };
   assert.ok(sameSubject(s, 'cuba')); assert.ok(!sameSubject({ ...s, deep: true }, 'cuba')); assert.ok(!sameSubject({ ...s, material: 'Cuba once.' }, 'cuba')); assert.ok(!sameSubject(s, undefined));
+});
+
+test('a segment opens with its name and its stories, and only when that list is still right', async () => {
+  const { opener, cleanStart } = await import('../lib/showrunner.js');
+  const stories = [{ id: 'a', headline: 'Houston seniors stranded by broken elevators', gist: 'Both elevators are out.' }, { id: 'b', headline: 'Fire near Bryan is out', gist: 'The evacuation was lifted.' }];
+  const sec = { key: 'houston', title: 'Around Houston', stories, menu: { ids: 'a,b', line: 'seniors stranded by broken elevators, and the fire near Bryan' } };
+  assert.equal(opener(sec), 'This is Around Houston. Two stories: seniors stranded by broken elevators, and the fire near Bryan.');
+  assert.equal(opener({ ...sec, stories: stories.slice(0, 1) }), 'This is Around Houston.');
+  assert.equal(cleanStart('While California deals with that storm delay, the sports world is waiting on news.'), 'The sports world is waiting on news.');
+  assert.equal(cleanStart('The pool opened.'), 'The pool opened.');
 });
