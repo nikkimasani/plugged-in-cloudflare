@@ -328,3 +328,9 @@ test('a look back at the year is never the Big Story', async () => {
   for (const x of ['2026: a year in art on The Verge', '4 tiny tweaks to help you', 'You may qualify for more help. Here\'s how']) assert.ok(ROUNDUP.test(x), x);
   assert.ok(!ROUNDUP.test('Oil prices jump 6% on report Trump is weighing major new strikes on Iran'));
 });
+
+test('the sports segment says the scores come first', async () => {
+  const { opener } = await import('../lib/showrunner.js');
+  const sec = { key: 'sports', title: 'The Sports Desk', scores: true, stories: [{ id: 'a', headline: 'Cowboys receiver fined $100K for skipping interviews', gist: '' }], menu: { ids: 'a', line: 'a Cowboys receiver fined for skipping interviews' } };
+  assert.equal(opener(sec), 'This is The Sports Desk. The scores first, then a Cowboys receiver fined for skipping interviews.');
+});
