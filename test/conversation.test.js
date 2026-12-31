@@ -334,3 +334,9 @@ test('the sports segment says the scores come first', async () => {
   const sec = { key: 'sports', title: 'The Sports Desk', scores: true, stories: [{ id: 'a', headline: 'Cowboys receiver fined $100K for skipping interviews', gist: '' }], menu: { ids: 'a', line: 'a Cowboys receiver fined for skipping interviews' } };
   assert.equal(opener(sec), 'This is The Sports Desk. The scores first, then a Cowboys receiver fined for skipping interviews.');
 });
+
+test('claiming lives is not a claim', async () => {
+  const { plainVerbs } = await import('../lib/transitions.js');
+  assert.equal(plainVerbs('the crash, claiming the lives of twenty-eight skaters'), 'the crash, claiming the lives of twenty-eight skaters');
+  assert.equal(plainVerbs('claiming the vote was unfair'), 'saying the vote was unfair');
+});
