@@ -367,3 +367,16 @@ test('essays about the year to come are not news', async () => {
   const { AHEAD } = await import('../lib/studio-show.js');
   assert.ok(AHEAD.test('If 2026 was a hinge year, 2027 will be a test of endurance')); assert.ok(!AHEAD.test('Medicaid work rules start in 2027'));
 });
+
+test('the Longhorns football game is read first and a failed scores request is tried again', async () => {
+  const { scoreLines } = await import('../lib/free-show.js');
+  const g = (league, a, b, x) => ({ league, houston: true, teams: [{ name: a, score: '70' }, { name: b, score: '50' }], ...x });
+  const lines = scoreLines([g('NBA', 'Dallas Mavericks', 'Houston Rockets', { state: 'upcoming', houstonTime: '7:30 PM' }), g('NCAAW', 'Texas Longhorns', 'Georgia Lady Bulldogs', { state: 'final' }),
+    g('NCAAW', 'Houston Christian Huskies', 'Islanders', { state: 'final' }), g('CFB', 'Missouri Tigers', 'Baylor Bears', { state: 'final' }), g('CFB', 'Texas Longhorns', 'Wake Forest Demon Deacons', { state: 'upcoming', houstonTime: '7:00 PM', big: true })]);
+  assert.equal(lines.length, 4);
+  assert.match(lines[0], /Longhorns play the Wake Forest Demon Deacons at 7:00 PM/);
+  const { board } = await import('../lib/scores.js');
+  const real = globalThis.fetch; let calls = 0;
+  globalThis.fetch = async () => { calls++; return calls === 1 ? new Response('', { status: 503 }) : Response.json({ events: [] }); };
+  try { assert.deepEqual(await board({ sport: 'football', league: 'college-football', label: 'CFB' }, '20270101', { wait: 1 }), []); assert.equal(calls, 2); } finally { globalThis.fetch = real; }
+});
