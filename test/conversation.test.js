@@ -340,3 +340,9 @@ test('claiming lives is not a claim', async () => {
   assert.equal(plainVerbs('the crash, claiming the lives of twenty-eight skaters'), 'the crash, claiming the lives of twenty-eight skaters');
   assert.equal(plainVerbs('claiming the vote was unfair'), 'saying the vote was unfair');
 });
+
+test('a weather alert is said plainly, and English soccer is not the day\'s big sports story', async () => {
+  const { alertLine } = await import('../lib/free-show.js'); const { starSports } = await import('../lib/specials.js');
+  assert.equal(alertLine({ event: 'Dense Fog Advisory', headline: 'Dense Fog Advisory issued January 1 at 1:04AM CST until January 1 at 9:00AM CST by NWS Houston/Galveston TX' }), 'There’s a dense fog advisory until 9 AM');
+  assert.equal(starSports([{ title: 'Key transfer questions Man United must answer this January', outlet: 'ESPN', heat: 6, score: 20, move: true }]).length, 0);
+});
