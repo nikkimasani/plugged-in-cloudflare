@@ -380,3 +380,17 @@ test('the Longhorns football game is read first and a failed scores request is t
   globalThis.fetch = async () => { calls++; return calls === 1 ? new Response('', { status: 503 }) : Response.json({ events: [] }); };
   try { assert.deepEqual(await board({ sport: 'football', league: 'college-football', label: 'CFB' }, '20270101', { wait: 1 }), []); assert.equal(calls, 2); } finally { globalThis.fetch = real; }
 });
+
+test('a Longhorns game that moves to tomorrow is told as news', async () => {
+  const { longhornsStory, isHorns } = await import('../lib/specials.js');
+  assert.ok(isHorns('Rose Bowl moved to Saturday as Texas waits out the storm'));
+  const real = globalThis.fetch, now = Date.parse('2027-01-01T20:00:00Z');
+  const team = (displayName, homeAway) => ({ homeAway, score: '0', team: { displayName, shortDisplayName: displayName } });
+  globalThis.fetch = async (u) => Response.json({ events: String(u).includes('college-football') ? [{ id: '77', date: '2027-01-02T21:00Z', status: { type: { state: 'pre' } }, competitions: [{ notes: [{ headline: 'College Football Playoff Quarterfinal at the Rose Bowl Game Pres. by Prudential' }], competitors: [team('Wake Forest Demon Deacons', 'home'), team('Texas Longhorns', 'away')] }] }] : [] });
+  try {
+    const s = await longhornsStory([], { pm: true, told: '77:pre', earlier: { gist: 'They play today at 7:00 PM.' }, now });
+    assert.match(s.headline, /moved to tomorrow at 3:00 PM/);
+    assert.match(s.change, /^Rose Bowl Game: This game was due to be played today/);
+    assert.match(s.material, /out of date/);
+  } finally { globalThis.fetch = real; }
+});
