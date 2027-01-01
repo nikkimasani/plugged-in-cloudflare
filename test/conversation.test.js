@@ -181,7 +181,7 @@ test('one handoff per story, no filler, and no swearing', () => {
 test('one host leads each segment, and nothing carries over between segments', async () => {
   const secs = [{ key: 'big', title: 'Nation and World', stories: [{ id: 'a', headline: 'A' }, { id: 'b', headline: 'B' }] }, { key: 'light', title: 'The Lighter Side', stories: [{ id: 'c', headline: 'C' }] }];
   const plan = await planShow({ headers: {} }, secs);
-  assert.deepEqual(['a', 'b', 'c'].map((id) => plan.get(id).teller), ['theo', 'theo', 'theo']);
+  assert.deepEqual(['a', 'b', 'c'].map((id) => plan.get(id).teller), ['theo', 'theo', 'maya']);
   assert.equal(plan.get('b').prev.id, 'a'); assert.equal(plan.get('c').prev, null);
 });
 
@@ -351,4 +351,14 @@ test('"World" is not a news subject, and a year-ahead piece is never the Big Sto
   const { nameWords, ROUNDUP } = await import('../lib/studio-show.js');
   assert.ok(!nameWords('What the World Can Expect in 2027').has('world')); assert.ok(ROUNDUP.test('The year ahead: What the world can expect in 2027'));
   assert.ok(nameWords('Trump weighs strikes on Iran').has('iran'));
+});
+test('magazine stories get their own segment, skip shopping and dieting, and come from different outlets', async () => {
+  const { LIFE_JUNK } = await import('../lib/free-show.js'); const { desk } = await import('../lib/editor.js');
+  const { arrange, sectionOf } = await import('../lib/showrunner.js');
+  assert.equal(desk({ life: true, cat: 'culture', title: 'Scientists say naps help' }), 'life');
+  for (const x of ['This Sculpting Brush Is On Sale', 'The Best Running Shoes for 2027', 'A 7-Day Detox Plan']) assert.ok(LIFE_JUNK.test(x), x);
+  assert.ok(!LIFE_JUNK.test('This Nighttime Habit Could Be a Key Indicator of Dementia'));
+  const s = (title, name) => ({ title, headline: title, section: 'life', sources: [{ name }] });
+  const got = arrange([s('Naps and memory', 'Prevention'), s('Walking after dinner', 'Prevention'), s('Strange galaxy found', 'Live Science')], 9);
+  assert.deepEqual(got.map((x) => x.sources[0].name), ['Prevention', 'Live Science']); assert.ok(got.every((x) => sectionOf(x) === 'life'));
 });

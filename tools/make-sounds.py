@@ -109,6 +109,13 @@ def light():           # ukulele and a shaker
     for k in range(6): tr.add(k*b/2, brush(.11 if k % 2 else .06))
     for i, n in enumerate(['D4','F#4','A4','D5']): tr.add(3*b + i*.018, pluck(hz(n), 1.2, .24, .7))
     return tr.done(.15, .8, .7)
+def life():            # a slow morning: soft keys and vibes
+    b = 60/92; tr = Track(3.0)
+    for at, n in [(0,'D5'),(.75,'E5'),(1.5,'A4'),(2.25,'F#5')]: tr.add(at*b, vibes(hz(n), 1.3, .22))
+    chord(tr, 0, ['G3','B3','D4','F#4'], 1.4, .14); chord(tr, 1.5*b, ['D3','A3','D4','F#4'], 2.0, .16, strum=.04)
+    tr.add(0, bass(hz('G2'), 1.0, .42)); tr.add(1.5*b, bass(hz('D2'), 1.6, .48))
+    for k in range(5): tr.add(k*b/2, brush(.05))
+    return tr.done(.22, 1.2, .9)
 def quick():
     b = 60/132; tr = Track(1.9)
     for k in range(6): tr.add(k*b/2, brush(.13 if k % 2 == 0 else .08, .06))
@@ -133,7 +140,7 @@ def reveal():
     for n in ['D3','F3','A3']: tr.add(.0, vibes(hz(n), 1.5, .16))
     return tr.done(.3, 1.2, .8)
 
-SET = dict(open=opening, close=closing, deep=deep, news=news, houston=houston, money=money, sports=sports, light=light, quick=quick, poem=poem, mystery=mystery, think=think, reveal=reveal)
+SET = dict(open=opening, close=closing, deep=deep, news=news, houston=houston, money=money, sports=sports, light=light, life=life, quick=quick, poem=poem, mystery=mystery, think=think, reveal=reveal)
 QUIET = {'think': -27, 'deep': -23, 'poem': -24, 'reveal': -23}
 if __name__ == '__main__':
     for name, make in SET.items():
