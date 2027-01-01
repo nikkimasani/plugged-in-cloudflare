@@ -362,3 +362,8 @@ test('magazine stories get their own segment, skip shopping and dieting, and com
   const got = arrange([s('Naps and memory', 'Prevention'), s('Walking after dinner', 'Prevention'), s('Strange galaxy found', 'Live Science')], 9);
   assert.deepEqual(got.map((x) => x.sources[0].name), ['Prevention', 'Live Science']); assert.ok(got.every((x) => sectionOf(x) === 'life'));
 });
+
+test('essays about the year to come are not news', async () => {
+  const { AHEAD } = await import('../lib/studio-show.js');
+  assert.ok(AHEAD.test('If 2026 was a hinge year, 2027 will be a test of endurance')); assert.ok(!AHEAD.test('Medicaid work rules start in 2027'));
+});
