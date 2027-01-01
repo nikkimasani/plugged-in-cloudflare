@@ -346,3 +346,9 @@ test('a weather alert is said plainly, and English soccer is not the day\'s big 
   assert.equal(alertLine({ event: 'Dense Fog Advisory', headline: 'Dense Fog Advisory issued January 1 at 1:04AM CST until January 1 at 9:00AM CST by NWS Houston/Galveston TX' }), 'There’s a dense fog advisory until 9 AM');
   assert.equal(starSports([{ title: 'Key transfer questions Man United must answer this January', outlet: 'ESPN', heat: 6, score: 20, move: true }]).length, 0);
 });
+
+test('"World" is not a news subject, and a year-ahead piece is never the Big Story', async () => {
+  const { nameWords, ROUNDUP } = await import('../lib/studio-show.js');
+  assert.ok(!nameWords('What the World Can Expect in 2027').has('world')); assert.ok(ROUNDUP.test('The year ahead: What the world can expect in 2027'));
+  assert.ok(nameWords('Trump weighs strikes on Iran').has('iran'));
+});
