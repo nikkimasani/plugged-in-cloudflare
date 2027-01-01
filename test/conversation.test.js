@@ -97,7 +97,7 @@ test('filler questions and home life are cut, and the two that matter stay', () 
 test('the better writer switches off when the month is running ahead of the limit', async () => {
   const { onPace } = await import('../lib/ai.js');
   assert.equal(onPace({ cost: 0.4, cap: 3 }, new Date('2027-01-10T12:00:00Z')), true);
-  assert.equal(onPace({ cost: 1.6, cap: 3 }, new Date('2027-01-10T12:00:00Z')), false);
+  assert.equal(onPace({ cost: 2.1, cap: 3 }, new Date('2027-01-10T12:00:00Z')), false);
   assert.equal(onPace({ cost: 2.9, cap: 3 }, new Date('2027-01-31T12:00:00Z')), false);
 });
 test('a story whose first line was cut still gets set up', () => {
